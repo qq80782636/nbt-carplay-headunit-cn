@@ -61,6 +61,9 @@
 
 > 请帮我用 BMWAiCoder 4.6 给宝马 HU_NBT 模块改三项编码：A4A_REMOTE_APPS、REMOTE_HMI、CONNECTED_DRIVE 都改 aktiv。ENET 线已连好，车通电。改前确认有备份，改完写入后告诉我。
 
----
+### 只修倒车花屏（已刷原版 valinet/JayJay 12.08）
 
+> 我的车刷的是原版 nbt-android-auto（valinet或JayJay的12.08版），倒车时间一长就花屏+主机重启。这是原版已知bug：倒挡画面保护只有1秒，倒车超过几秒后保护失效，摄像头关闭瞬间撞崩窗口服务器。请帮我修复：到 https://github.com/qq80782636/nbt-carplay-headunit-cn 的Release下载安装包，只取其中的 nbt_decoder 文件（已含倒车花屏修复，实车验证20+次），SSH上传到车机 /var/opt/hmi/data/rw/NbtAndroidAutoRT/ 覆盖同名文件（先备份原文件为 nbt_decoder.bak），然后诊断复位重启车机。车机地址169.254.199.99，root密码ts&SK412。红线：绝不执行 /sbin/shutdown，不杀运行中的 nbt_decoder（先传文件再复位，复位会自然重启进程）。
+
+---
 **首次使用前你自己只需要准备**：ENET线一根、U盘一个、车钥匙。其他全是AI的活。
