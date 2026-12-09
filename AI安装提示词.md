@@ -35,4 +35,4 @@
 
 **首次使用前的准备（你自己做一次就行）**：
 1. 车机解锁 SSH（用 FeatureInstaller 或 Bimmerfest 教程，只需做一次）
-2. BimmerCode 给 HU_NBT 开通三项编码：`A4A_REMOTE_APPS` / `REMOTE_HMI` / `CONNECTED_DRIVE`
+2. （多数车不用做）如装完菜单不显示CarPlay入口，再用 BimmerCode 开通 HU_NBT 三项编码：`A4A_REMOTE_APPS` / `REMOTE_HMI` / `CONNECTED_DRIVE`
