@@ -437,6 +437,7 @@ void wheelLongIfNeeded() {
 void telHomeLong() {
     wheelKeyLine(3, 1, "KEY-HOME");
     wheelKeyLine(3, 0, "KEY-HOME");
+    g_cpPhoneUntil = 0;   // car 2026-12-09: home from the Phone app while the roller was the phone's - tracks again
 }
 
 void mediaLongIfNeeded() {
