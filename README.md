@@ -39,15 +39,10 @@
 3. ENET 线直连笔记本，车机地址 `169.254.199.99`
 
 ### 步骤
-1. **先按上游教程安装 [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto) 原版**（用他的安装器）
-2. 下载本项目 Release 里的 `nbt-cn-enhanced.zip`，解压出三个文件：`nbt_carplay`、`nbt_decoder`、`nbt_knob`
-3. 用 SSH 覆盖到车机 `/var/opt/hmi/data/rw/NbtAndroidAutoRT/` 目录（先备份原文件！）
-4. 用诊断复位重启车机——**绝对不要在车机上运行 `/sbin/shutdown`**，会导致主机锁死只能断电瓶！
+2. 下载本项目 Release 里的 `NBT-CarPlay-CN-Installer-2026.12.09.zip` 并解压
+3. 安装 Python3，运行 `pip install -r requirements.txt`，然后 `python nbt_aa_installer.py`，按提示输入车机 root 密码即可全自动安装
+4. 安装器会自动重启 HMI。**绝对不要在车机上运行 `/sbin/shutdown`**，会导致主机锁死只能断电瓶！
 
-```
-# 覆盖示例（Linux/Mac；Windows 用 plink）
-scp nbt_carplay nbt_decoder nbt_knob root@169.254.199.99:/var/opt/hmi/data/rw/NbtAndroidAutoRT/
-```
 
 ### 无线 CarPlay
 配合无线桥接板可实现无线 CarPlay，开源镜像见姊妹项目：[nbt-carplay-wireless-bridge](https://github.com/qq80782636/nbt-carplay-wireless-bridge)
