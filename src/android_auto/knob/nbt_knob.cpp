@@ -397,8 +397,10 @@ void onWheel(const nbt::most::View& m, void*) {
     // one step (up 0x80, down 0x7e) and the short push (on its release) go to the cluster's lists (kl, main thread),
     // which also send the media keys
     if (m.fkt == 0xC30) {
-        if (v != 0x80 && v != 0x7e && v != 0x7f) printf("[Wheel] roller value %02x: not one step, ignored\n", v);
-        if (v == 0x80 || v == 0x7e) kl::event(kl::kTurn, v == 0x7e ? 1 : -1);
+        /* car 2026-12-09: a fast spin reports the detents at once - 0x81/0x7d are two steps (up counts up from
+           0x80, down counts down from 0x7e) - and were dropped whole, the Phone app's lists looked dead */
+        if (v > 0x7f) { for (int i = 0; i < v - 0x7f && i < 8; i++) kl::event(kl::kTurn, -1); }
+        else if (v < 0x7f) { for (int i = 0; i < 0x7f - v && i < 8; i++) kl::event(kl::kTurn, 1); }
     } else {
         // roller push (car 2026-11-23: 01 pressed, 00 released, 3.4 s apart when held; the roller reports 7f once a
         // second meanwhile). Short: on the release, at once (user 2026-12-03: no double push any more, so no wait for
