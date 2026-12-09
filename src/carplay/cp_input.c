@@ -158,6 +158,36 @@ static void line(const char* l)
             say("input: MEDIA: the iPhone asked for %s (carplay.media-url replaces it)", url);
         }
         break;
+    case 65539:   /* MEDIA held (nbt_knob, user 2026-12-09): CarPlay's home, the dashboard - requestUI without a URL
+                     * (carplay.home-url replaces it when the empty one does nothing for the iPhone). */
+        if (value) {
+            char url[96] = "", b[96];
+            const int k = file_read("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.home-url", b, sizeof(b) - 1);
+            if (k > 0) {
+                b[k] = 0;
+                b[strcspn(b, "\r\n")] = 0;
+                if (b[0])
+                    snprintf(url, sizeof(url), "%s", b);
+            }
+            airplay_request_ui(url);
+            say("input: MEDIA long: the iPhone asked for %s (carplay.home-url replaces it)", *url ? url : "(CarPlay's home)");
+        }
+        break;
+    case 65540:   /* favourite 3 (nbt_knob, user 2026-12-09): the current audio app itself, for its playlists -
+                     * experimental, "music:" is a guess; carplay.key3-url replaces it (no rebuild, car tests). */
+        if (value) {
+            char url[96] = "music:", b[96];
+            const int k = file_read("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.key3-url", b, sizeof(b) - 1);
+            if (k > 0) {
+                b[k] = 0;
+                b[strcspn(b, "\r\n")] = 0;
+                if (b[0])
+                    snprintf(url, sizeof(url), "%s", b);
+            }
+            airplay_request_ui(url);
+            say("input: favourite 3: the iPhone asked for %s (carplay.key3-url replaces it)", url);
+        }
+        break;
     case 65538:   /* NAVIGATION (nbt_knob, "NAV to CarPlay / Android Auto"): the navigation app, requestUI maps: */
         if (value) {
             char url[96] = "maps:", b[96];

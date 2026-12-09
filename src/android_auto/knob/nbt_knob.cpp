@@ -291,6 +291,8 @@ volatile bool g_cpOnly = false;
 // came ~100 ms before the HMI's "Connect telephone", sent on the release, and the cluster showed the HMI's)
 bool g_phoneListPressed = false;
 long long g_srcBackAtMs = -1;   // v4 (user 2026-12-08): at this time, switch the source back to Android Auto's
+long long g_mediaDownAtMs = 0;  // the controller's MEDIA key held down since then (user 2026-12-09: held 700 ms = CarPlay's home)
+bool g_mediaLongDone = false;
 long long g_cpPhoneUntil = 0;   // v6: CarPlay's Phone app is up until then - the roller turns / pushes are the console knob's
 void onWheel(const nbt::most::View& m, void*) {
     if (m.fkt == 0x512) { onVoiceButton(m); return; }                    // voice button (PTTButton1)
@@ -423,6 +425,19 @@ void wheelLongIfNeeded() {
     if (go) g_wheelPushLong = true;
     pthread_mutex_unlock(&g_backMx);
     if (go) kl::event(kl::kLong, 0);
+}
+
+// MEDIA held 700 ms (user 2026-12-09): CarPlay's home / dashboard (keycode 65539, cp_input.c requestUI without a
+// URL); the press itself already opened Now Playing, which this replaces - a tap still lands in Now Playing alone
+void mediaLongIfNeeded() {
+    if (!g_mediaDownAtMs || g_mediaLongDone) return;
+    if (nowMs() - g_mediaDownAtMs < g_pushLongMs) return;
+    g_mediaLongDone = true;
+    /* the knob HID's home bit (keycode 3): car-tested 2026-12-09 - requestUI without a URL and the showUI variant
+       both reach the iPhone (carplay log) and are both ignored; the HID home key is the only native path left */
+    wheelKeyLine(3, 1, "MEDIA-HOME");
+    wheelKeyLine(3, 0, "MEDIA-HOME");
+    printf("[Knob] MEDIA long: CarPlay's home key\n");
 }
 
 // --- pause / resume Android Auto when the audio source leaves / returns to AUX (see the header) ---
@@ -1143,13 +1158,24 @@ bool telModeOn() { return g_telMode; }
 // soon as our page loses the focus (iDrive's history goes straight back to CarPlay); hidden "3", MENU, then the show
 // request. Not car-tested.
 const char* const kTelToCp = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/tel-to-carplay";
+long long g_telInPhoneAtMs = 0;   // in CarPlay's Phone app since then (user 2026-12-09: pressed again - BACK to the menu before)
 bool telPhoneApp(const char* key) {
     // user 2026-12-08: no g_telMode gate - CarPlay's Phone app in any Bluetooth mode
     if (!sessionRunning() || !carPlaySession()) return false;
+    if (g_telInPhoneAtMs && nowMs() - g_telInPhoneAtMs < 45000) {
+        /* pressed again while the Phone app should be up: CarPlay's BACK (knob back bit, keycode 4) instead of
+           opening it again. Imperfect when the driver left it some other way - the next press just backs once more */
+        g_telInPhoneAtMs = 0;
+        wheelKeyLine(4, 1, "TEL-BACK");
+        wheelKeyLine(4, 0, "TEL-BACK");
+        printf("[Tel] %s: in the Phone app already, BACK instead\n", key);
+        return true;
+    }
     const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
     g_cpPhoneUntil = nowMs() + 25000;   // v6: the roller scrolls / selects in CarPlay's Phone app
     if (FILE* f = fopen("/fs/ram3/nbt-cp-ui", "w")) { fputs("phone\n", f); fclose(f); }
     if (FILE* f = fopen("/fs/ram3/nbt-aa-phone-back", "w")) { fputs(hidden ? "3\n" : "5\n", f); fclose(f); }
+    g_telInPhoneAtMs = nowMs();
     printf("[Tel] %s: CarPlay's Phone app (not iDrive's Telephone menu), %s\n", key,
            hidden ? "CarPlay to the front" : "BACK after iDrive's jump");
     return true;
@@ -2087,7 +2113,7 @@ void srcBackIfNeeded(nbt::most::Client& most) {
            g_srcBackTries ? " (retry)" : "");
     requestSource(most, g_auxSource);
     ++g_srcBackTries;
-    g_srcBackAtMs = nowMs() + 400;   // v13: verify sooner
+    g_srcBackAtMs = nowMs() + 800;   // v12 timing (v13's 400 verify was car-tested worse)
 }
 
 // --- "Restore audio source" (Advanced, user 2026-11-29): when a session ends, the source it started on comes back ---
@@ -2551,13 +2577,18 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
     // CarPlay when BT off" ticked: CarPlay's Phone app (telPhoneApp), not the driver leaving for iDrive.
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !strcmp(ev.what, "MAP") && access(kTelToCp, F_OK) == 0 &&
         telPhoneApp("TEL")) return;
+    // its release ends the long-press watch (falls through, as before)
+    if (!ev.keycode && ev.kind == 1 && !ev.down && !strcmp(ev.what, "MEDIA"))
+        g_mediaDownAtMs = 0;
     // user 2026-12-08: the controller's MEDIA key -> CarPlay's Now Playing (keycode 65537, cp_input.c requestUI);
     // iDrive still jumps to its media, the plugin takes it off again (nbt-aa-phone-back, as in telPhoneApp)
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !strcmp(ev.what, "MEDIA") &&
         sessionRunning() && carPlaySession()) {
+        g_mediaDownAtMs = nowMs();
+        g_mediaLongDone = false;
         wheelKeyLine(65537, 1, "MEDIA");
         wheelKeyLine(65537, 0, "MEDIA");
-        g_srcBackAtMs = nowMs() + 150;   // v13: tighter bounce, shorter silence   // v4/v9: iDrive's own MEDIA jump switched the source away; take it back fast
+        g_srcBackAtMs = nowMs() + 400;   // v12 timing (v13's 150 was car-tested worse: no resume); iDrive's own MEDIA jump switched the source away, take it back fast
         const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
         if (FILE* f = fopen("/fs/ram3/nbt-aa-phone-back", "w")) { fputs(hidden ? "3\n" : "5\n", f); fclose(f); }
         printf("[Knob] MEDIA: CarPlay's Now Playing%s\n", hidden ? ", CarPlay to the front" : "");
@@ -3240,6 +3271,26 @@ void finish(nbt::most::Client& most) {
     subscribe(most, false);
 }
 }  // namespace kl
+
+// user 2026-12-09: the console's favourite buttons 1-3 as CarPlay shortcuts (the car's own favourites were all
+// cleared, 1+8 held): 1 = CarPlay's home / dashboard (65539), 2 = Now Playing (65537), 3 = the audio app (65540,
+// cp_input.c). Only the keypad's own presses (src 3002) - nbt_knob's injected favourite presses must not fire them.
+// iDrive may still jump to a stored favourite; the MEDIA yank-back covers that.
+void onFavKey(const nbt::most::View& m, void*) {
+    if (m.src != 0x3002 || m.len < 8) return;
+    int button = 0;
+    uint8_t v = 0;
+    for (int i = 0; i < 8; i++)
+        if (m.data[i]) { button = i + 1; v = m.data[i]; break; }
+    if (!button || v != 2) return;          // the press's first frame only (2, then 1, 0 on the release)
+    const unsigned key = button == 1 ? 65539 : button == 2 ? 65537 : button == 3 ? 65540 : 0;
+    if (!key || !sessionRunning() || !carPlaySession()) return;
+    wheelKeyLine(key, 1, "FAV");
+    wheelKeyLine(key, 0, "FAV");
+    const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
+    if (FILE* f = fopen("/fs/ram3/nbt-aa-phone-back", "w")) { fputs(hidden ? "3\n" : "5\n", f); fclose(f); }
+    printf("[Knob] favourite %d: CarPlay key %u\n", button, key);
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -3296,6 +3347,9 @@ int main(int argc, char** argv) {
     g_wheelUp = wheelKey("NBT_WHEEL_UP", 87); g_wheelDown = wheelKey("NBT_WHEEL_DOWN", 88); g_wheelPush = wheelKey("NBT_WHEEL_PUSH", 85);
     if (!most.addRoute(0x15, 0x02, nbt::most::kAny, 0xC, &onWheel, NULL)) printf("[Knob] no room for the steering wheel route\n");
     if (!trace && !most.addRoute(0x15, 0x0C, 0xC07, nbt::most::kAny, &onPanelSkip, NULL)) printf("[Knob] no room for the panel skip route\n");
+    // favourite keys 1-3 as CarPlay shortcuts: dropped again (user 2026-12-09, same evening: iDrive re-stores a
+    // favourite on every LONG press of these keys, too confusing; onFavKey stays for a possible return)
+    (void)&onFavKey;
     g_auxButton = wheelKey("NBT_AUX_FAVORITE", 0);
     g_aaButton = wheelKey("NBT_AA_FAVORITE", 1);        // now only on (show request) / 0 = off
     if (g_auxButton > 8 || trace) g_auxButton = 0;   // a --trace copy (tests, boot.sh trace) never presses anything
@@ -3454,7 +3508,7 @@ int main(int argc, char** argv) {
         if (!trace) listenIfNeeded(most);
         if (!trace) oemIfNeeded(most);
         if (!trace) tuiKeysIfNeeded(most);
-        if (!trace) { wheelLongIfNeeded(); tripIfNeeded(most); kl::step(most); }
+        if (!trace) { wheelLongIfNeeded(); mediaLongIfNeeded(); tripIfNeeded(most); kl::step(most); }
         if (!trace) promptRouteIfNeeded(most);
         if (!trace) btAudioIfNeeded(most);
         if (!trace && g_btAudio) btEnsureIfNeeded(most);
