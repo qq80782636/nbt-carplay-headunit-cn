@@ -1159,9 +1159,14 @@ bool telModeOn() { return g_telMode; }
 // request. Not car-tested.
 const char* const kTelToCp = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/tel-to-carplay";
 long long g_telInPhoneAtMs = 0;   // in CarPlay's Phone app since then (user 2026-12-09: pressed again - BACK to the menu before)
+long long g_telHandledAtMs = 0;   // the last TEL/PHONE press handled then (mash guard below)
 bool telPhoneApp(const char* key) {
     // user 2026-12-08: no g_telMode gate - CarPlay's Phone app in any Bluetooth mode
     if (!sessionRunning() || !carPlaySession()) return false;
+    /* car 2026-12-09: rapid presses alternated enter/back and the backs walked out of CarPlay entirely -
+       ignore a press within 2 s of the one before */
+    if (nowMs() - g_telHandledAtMs < 2000) { printf("[Tel] %s: too soon after the last press, ignored\n", key); return true; }
+    g_telHandledAtMs = nowMs();
     if (g_telInPhoneAtMs && nowMs() - g_telInPhoneAtMs < 45000) {
         /* pressed again while the Phone app should be up: CarPlay's BACK (knob back bit, keycode 4) instead of
            opening it again. Imperfect when the driver left it some other way - the next press just backs once more */
