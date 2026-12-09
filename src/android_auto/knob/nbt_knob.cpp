@@ -293,6 +293,8 @@ bool g_phoneListPressed = false;
 long long g_srcBackAtMs = -1;   // v4 (user 2026-12-08): at this time, switch the source back to Android Auto's
 long long g_mediaDownAtMs = 0;  // the controller's MEDIA key held down since then (user 2026-12-09: held 700 ms = CarPlay's home)
 bool g_mediaLongDone = false;
+long long g_telDownAtMs = 0;    // TEL / the wheel's phone button held since then (user 2026-12-09: held = CarPlay's home too)
+bool g_telLongDone = false;
 long long g_cpPhoneUntil = 0;   // v6: CarPlay's Phone app is up until then - the roller turns / pushes are the console knob's
 void onWheel(const nbt::most::View& m, void*) {
     if (m.fkt == 0x512) { onVoiceButton(m); return; }                    // voice button (PTTButton1)
@@ -305,6 +307,7 @@ void onWheel(const nbt::most::View& m, void*) {
     const bool listPhone = false;
     if (m.fkt == 0x400 && m.len >= 1 && (m.data[0] == 1) != g_phoneDown && m.data[0] <= 1) {
         g_phoneDown = m.data[0] == 1;
+        if (g_phoneDown) { g_telDownAtMs = nowMs(); g_telLongDone = false; } else g_telDownAtMs = 0;   // held = CarPlay's home
         // user 2026-12-08: without a call the wheel's phone button opens CarPlay's Phone app (the hook line still
         // goes; cp_input.c drops it without a call)
         if (g_phoneDown && sessionRunning() && carPlaySession() && !telCallNow() && access("/fs/ram3/nbt-aa-phonecall", F_OK) != 0)
@@ -429,12 +432,28 @@ void wheelLongIfNeeded() {
 
 // MEDIA held 700 ms (user 2026-12-09): CarPlay's home / dashboard (keycode 65539, cp_input.c requestUI without a
 // URL); the press itself already opened Now Playing, which this replaces - a tap still lands in Now Playing alone
+// the shared bit of the held-key home: the knob HID's home bit, keycode 3 (user 2026-12-09). The evening's first
+// test was dirty (a TEL press's yank-back was still pending); a clean test decides whether this stays
+void telHomeLong() {
+    wheelKeyLine(3, 1, "KEY-HOME");
+    wheelKeyLine(3, 0, "KEY-HOME");
+}
+
 void mediaLongIfNeeded() {
     if (!g_mediaDownAtMs || g_mediaLongDone) return;
     if (nowMs() - g_mediaDownAtMs < g_pushLongMs) return;
     g_mediaLongDone = true;
-    /* nothing any more (car-tested 2026-12-09): the knob HID's home bit - sent for a held MEDIA as the dashboard
-       hope - EXITS CarPlay on this system; a held MEDIA must do nothing at all, as before */
+    telHomeLong();
+    printf("[Knob] MEDIA long: CarPlay's home key\n");
+}
+
+// user 2026-12-09: a held TEL / wheel phone button = CarPlay's home screen too, MEDIA's sibling
+void telLongIfNeeded() {
+    if (!g_telDownAtMs || g_telLongDone) return;
+    if (nowMs() - g_telDownAtMs < g_pushLongMs) return;
+    g_telLongDone = true;
+    telHomeLong();
+    printf("[Knob] TEL long: CarPlay's home key\n");
 }
 
 // --- pause / resume Android Auto when the audio source leaves / returns to AUX (see the header) ---
@@ -2571,6 +2590,9 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
     // the controller's TEL key: bit 40, "MAP" in ccs_decoder's names (car 2026-12-03: on this controller the key after
     // NAV is TEL; the one called COM is RADIO, the source went to the radio). In the CarPlay-only call mode with "TEL to
     // CarPlay when BT off" ticked: CarPlay's Phone app (telPhoneApp), not the driver leaving for iDrive.
+    if (!ev.keycode && ev.kind == 1 && !ev.down && !strcmp(ev.what, "MAP"))
+        g_telDownAtMs = 0;   // the console TEL key's release ends its long-press watch
+    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !strcmp(ev.what, "MAP")) { g_telDownAtMs = nowMs(); g_telLongDone = false; }
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !strcmp(ev.what, "MAP") && access(kTelToCp, F_OK) == 0 &&
         telPhoneApp("TEL")) return;
     // its release ends the long-press watch (falls through, as before)
@@ -3509,7 +3531,7 @@ int main(int argc, char** argv) {
         if (!trace) listenIfNeeded(most);
         if (!trace) oemIfNeeded(most);
         if (!trace) tuiKeysIfNeeded(most);
-        if (!trace) { wheelLongIfNeeded(); mediaLongIfNeeded(); tripIfNeeded(most); kl::step(most); }
+        if (!trace) { wheelLongIfNeeded(); mediaLongIfNeeded(); telLongIfNeeded(); tripIfNeeded(most); kl::step(most); }
         if (!trace) promptRouteIfNeeded(most);
         if (!trace) btAudioIfNeeded(most);
         if (!trace && g_btAudio) btEnsureIfNeeded(most);
