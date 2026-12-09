@@ -38,7 +38,7 @@
 2. BimmerCode 给 HU_NBT 开通三项编码：`A4A_REMOTE_APPS`、`REMOTE_HMI`、`CONNECTED_DRIVE`
 3. ENET 线直连笔记本，车机地址 `169.254.199.99`
 
-详细图文教程见 [安装教程.md](安装教程.md)；不会命令行可用 [AI安装提示词.md](AI安装提示词.md) 让AI代劳。
+**完整教程（从零到CarPlay）见 [完整教程.md](完整教程.md)**——root解锁、编码、安装、验证一条线。不会命令行可用 [AI安装提示词.md](AI安装提示词.md) 让AI代劳。
 
 ### 步骤
 2. 下载本项目 Release 里的 `NBT-CarPlay-CN-Installer-2026.12.09.zip` 并解压
