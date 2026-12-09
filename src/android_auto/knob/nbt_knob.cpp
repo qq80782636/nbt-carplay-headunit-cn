@@ -1967,6 +1967,10 @@ void onSource(const nbt::most::View& m, void*) {
         const int st = mediaState();
         g_wePaused = sessionRunning() && st != 3;          // already paused: nothing to do, nothing to resume
         printf("[Source] Android Auto source %02X left, phone media state %d\n", g_auxSource, st);
+        /* user 2026-12-09: the MEDIA bounce takes the source back within ~0.4 s - never pause for it, the music
+           plays on unheard (the wireless buffer covers the gap) instead of a pause-then-restart glitch. If the
+           take-back fails for good, srcBackIfNeeded's give-up pauses then */
+        if (g_srcBackAtMs >= 0) { g_wePaused = false; printf("[Source] take-back pending: no pause\n"); }
         if (g_wePaused) { wheelKeyLine(85, 1, "AUX_LEFT_PAUSE"); wheelKeyLine(85, 0, "AUX_LEFT_PAUSE"); }
     } else if (s == (int)g_auxSource && g_wePaused) {
         g_wePaused = false;
@@ -2072,6 +2076,9 @@ void srcBackIfNeeded(nbt::most::Client& most) {
     if (g_srcBackTries >= 4) {
         printf("[Source] MEDIA: the source did not come back after 4 requests (now %02X)\n",
                g_lastSource < 0 ? 0xFF : g_lastSource);
+        /* the take-back failed for good and the leave-pause was skipped for the bounce: pause now, the music
+           must not play on unheard */
+        if (sessionRunning() && mediaState() != 3) { wheelKeyLine(85, 1, "GIVEUP_PAUSE"); wheelKeyLine(85, 0, "GIVEUP_PAUSE"); }
         g_srcBackAtMs = -1;
         g_srcBackTries = 0;
         return;
@@ -2080,7 +2087,7 @@ void srcBackIfNeeded(nbt::most::Client& most) {
            g_srcBackTries ? " (retry)" : "");
     requestSource(most, g_auxSource);
     ++g_srcBackTries;
-    g_srcBackAtMs = nowMs() + 800;   // verify then
+    g_srcBackAtMs = nowMs() + 400;   // v13: verify sooner
 }
 
 // --- "Restore audio source" (Advanced, user 2026-11-29): when a session ends, the source it started on comes back ---
@@ -2550,7 +2557,7 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         sessionRunning() && carPlaySession()) {
         wheelKeyLine(65537, 1, "MEDIA");
         wheelKeyLine(65537, 0, "MEDIA");
-        g_srcBackAtMs = nowMs() + 400;   // v4/v9: iDrive's own MEDIA jump switched the source away; take it back fast
+        g_srcBackAtMs = nowMs() + 150;   // v13: tighter bounce, shorter silence   // v4/v9: iDrive's own MEDIA jump switched the source away; take it back fast
         const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
         if (FILE* f = fopen("/fs/ram3/nbt-aa-phone-back", "w")) { fputs(hidden ? "3\n" : "5\n", f); fclose(f); }
         printf("[Knob] MEDIA: CarPlay's Now Playing%s\n", hidden ? ", CarPlay to the front" : "");

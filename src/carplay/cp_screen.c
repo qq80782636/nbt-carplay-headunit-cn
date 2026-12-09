@@ -299,6 +299,7 @@ static void* screen_thread(void* arg)
             if (!first) {
                 first = ms_now();
                 say("screen: first frame (%u bytes, %s)", on, key ? "key frame" : "not a key frame");
+                cp_step(STEP_READY, "ready");
             }
         }
         if (ms_now() - last >= 10000) {
