@@ -1,4 +1,4 @@
-# 宝马 NBT 主机 CarPlay 中文增强版——全汉化 · 倒车花屏修复 · 快捷键定制
+# 宝马 NBT 主机有线 CarPlay 中文增强版——全汉化 · 倒车花屏修复 · 快捷键定制
 
 > 适用于宝马原厂 **NBT 主机**（F系 iDrive，2013–2016，QNX 6.5 x86）的 CarPlay / Android Auto 增强包。
 > 基于 [valinet/nbt-android-auto](https://github.com/valinet/nbt-android-auto) 与 [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto) 深度定制，在一台 2017 款宝马 5 系（F18）上日常实车使用、逐项验证。
@@ -46,8 +46,8 @@
 4. 安装器会自动重启 HMI。**绝对不要在车机上运行 `/sbin/shutdown`**，会导致主机锁死只能断电瓶！
 
 
-### 无线 CarPlay
-配合无线桥接板可实现无线 CarPlay，开源镜像见姊妹项目：[nbt-carplay-wireless-bridge](https://github.com/qq80782636/nbt-carplay-wireless-bridge)
+### 有线还是无线？
+本项目装完是**有线 CarPlay**（iPhone插数据线）。想要**无线 CarPlay**（上车自动连）需配合无线桥接板，开源镜像见姊妹项目：[nbt-carplay-wireless-bridge](https://github.com/qq80782636/nbt-carplay-wireless-bridge)
 
 ## 免责声明
 - 刷机有风险，操作需自担。仅在两台车上测试过（F18 实测，开发者 F30/F07）
