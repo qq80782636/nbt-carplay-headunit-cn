@@ -433,11 +433,8 @@ void mediaLongIfNeeded() {
     if (!g_mediaDownAtMs || g_mediaLongDone) return;
     if (nowMs() - g_mediaDownAtMs < g_pushLongMs) return;
     g_mediaLongDone = true;
-    /* the knob HID's home bit (keycode 3): car-tested 2026-12-09 - requestUI without a URL and the showUI variant
-       both reach the iPhone (carplay log) and are both ignored; the HID home key is the only native path left */
-    wheelKeyLine(3, 1, "MEDIA-HOME");
-    wheelKeyLine(3, 0, "MEDIA-HOME");
-    printf("[Knob] MEDIA long: CarPlay's home key\n");
+    /* nothing any more (car-tested 2026-12-09): the knob HID's home bit - sent for a held MEDIA as the dashboard
+       hope - EXITS CarPlay on this system; a held MEDIA must do nothing at all, as before */
 }
 
 // --- pause / resume Android Auto when the audio source leaves / returns to AUX (see the header) ---
@@ -1167,15 +1164,9 @@ bool telPhoneApp(const char* key) {
        ignore a press within 2 s of the one before */
     if (nowMs() - g_telHandledAtMs < 2000) { printf("[Tel] %s: too soon after the last press, ignored\n", key); return true; }
     g_telHandledAtMs = nowMs();
-    if (g_telInPhoneAtMs && nowMs() - g_telInPhoneAtMs < 45000) {
-        /* pressed again while the Phone app should be up (user 2026-12-09): CarPlay's HOME, the dashboard - not
-           BACK, which is "up one level" and walks out of CarPlay at the top (car-tested, same evening) */
-        g_telInPhoneAtMs = 0;
-        wheelKeyLine(3, 1, "TEL-HOME");
-        wheelKeyLine(3, 0, "TEL-HOME");
-        printf("[Tel] %s: in the Phone app already, CarPlay's home instead\n", key);
-        return true;
-    }
+    /* the second-press toggle is gone (user 2026-12-09, same evening it was asked for): BACK walks out of CarPlay
+       at the top level, and the knob HID's HOME bit - the dashboard hope - EXITS CarPlay on this system (car-tested:
+       requestUI empty ignored, the showUI variant ignored, HOME = leave). No dashboard shortcut exists. */
     const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
     g_cpPhoneUntil = nowMs() + 25000;   // v6: the roller scrolls / selects in CarPlay's Phone app
     if (FILE* f = fopen("/fs/ram3/nbt-cp-ui", "w")) { fputs("phone\n", f); fclose(f); }
