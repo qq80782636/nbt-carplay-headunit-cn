@@ -1,4 +1,4 @@
-# 宝马 NBT 主机 CarPlay 中文增强版
+# 宝马 NBT 主机 CarPlay 中文增强版——全汉化 · 倒车花屏修复 · 快捷键定制
 
 > 适用于宝马原厂 **NBT 主机**（F系 iDrive，2013–2016，QNX 6.5 x86）的 CarPlay / Android Auto 增强包。
 > 基于 [valinet/nbt-android-auto](https://github.com/valinet/nbt-android-auto) 与 [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto) 深度定制，在一台 2017 款宝马 5 系（F18）上日常实车使用、逐项验证。
