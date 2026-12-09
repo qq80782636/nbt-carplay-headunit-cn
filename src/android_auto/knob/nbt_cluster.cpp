@@ -111,8 +111,9 @@ void onMsg(const nbt::most::View& m, nbt::most::MsgClass cls, void*) {
         static long long lastLog = 0;
         if (t - lastLog > 1000) {
             lastLog = t;
-            printf("[cluster] foreign result fkt %03X len %u: %02X %02X %02X %02X (count %u)\n", m.fkt, (unsigned)m.len,
-                   m.len > 0 ? m.data[0] : 0, m.len > 1 ? m.data[1] : 0, m.len > 2 ? m.data[2] : 0, m.len > 3 ? m.data[3] : 0, count);
+            char hex[200] = ""; size_t o = 0;
+            for (size_t i = 0; i < m.len && i < 60; ++i) o += snprintf(hex + o, sizeof(hex) - o, "%02X ", m.data[i]);
+            printf("[cluster] foreign result fkt %03X len %u: %s(count %u)\n", m.fkt, (unsigned)m.len, hex, count);
         }
         if (count >= 4) { g_bmwUntil = t + 20000; ++g_bmwResults; }
     }
@@ -143,10 +144,39 @@ std::string toIso(const std::string& s) {
     }
     return o;
 }
-void text(unsigned inst, const std::string& iso) {
-    std::vector<uint8_t> b; put16(b, inst); b.push_back(1);          // 01 = ISO-8859-15 (car-verified, umlauts ok)
-    for (size_t i = 0; i < iso.size(); ++i) b.push_back((uint8_t)iso[i]);
-    b.push_back(0); send(0x210, b);
+// UTF-8 -> UTF-16BE (no surrogates: code points beyond the BMP become U+FFFD)
+std::string toUtf16be(const std::string& s) {
+    std::string o;
+    for (size_t i = 0; i < s.size();) {
+        unsigned char c = (unsigned char)s[i];
+        unsigned cp = 0; size_t n = 0;
+        if (c < 0x80) { cp = c; n = 1; }
+        else if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; n = 2; } else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; n = 3; }
+        else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; n = 4; } else { ++i; continue; }
+        if (i + n > s.size()) break;
+        for (size_t k = 1; k < n; ++k) cp = (cp << 6) | ((unsigned char)s[i + k] & 0x3F);
+        i += n;
+        if (cp > 0xFFFF) cp = 0xFFFD;
+        o += (char)(cp >> 8); o += (char)(cp & 0xFF);
+    }
+    return o;
+}
+// MOST-String encoding byte: 00 UTF-16, 01 ISO-8859-15, 02 UTF-8 (MOST spec, docs/CLUSTER-HUDTERMINAL.md).
+// Runtime-selectable for the CJK experiment (car 2026-12-08: ISO-8859-15 turns Chinese into '?'):
+// one digit in /var/opt/hmi/data/rw/NbtAndroidAutoRT/cluster-encoding, default 2 (UTF-8).
+int g_enc = 0;  // car-verified 2026-12-08: UTF-16BE displays Chinese correctly on the F10 cluster
+void text(unsigned inst, const std::string& utf8) {
+    std::vector<uint8_t> b; put16(b, inst); b.push_back((uint8_t)(g_enc == 3 ? 0 : g_enc));   // 3 = wire UTF-16 marker, LE payload
+    std::string wire = g_enc == 2 ? utf8 : g_enc == 1 ? toIso(utf8) : toUtf16be(utf8);
+    if (g_enc == 3) {                                   // experiment: UTF-16 byte pattern but little-endian payload
+        std::string le;
+        for (size_t i = 0; i + 1 < wire.size(); i += 2) { le += wire[i + 1]; le += wire[i]; }
+        wire = le;
+    }
+    for (size_t i = 0; i < wire.size(); ++i) b.push_back((uint8_t)wire[i]);
+    b.push_back(0);
+    if (g_enc == 0 || g_enc == 3) b.push_back(0);       // UTF-16 strings end with a 16-bit zero
+    send(0x210, b);
 }
 
 // ---- arrow geometry: outline of a thick path with an arrow head (plane 0x1F, y grows downwards) ----------------------
@@ -339,21 +369,50 @@ bool aaRunning() {
 std::string unitText(int u) {
     switch (u) { case 1: return "m"; case 2: case 3: return "km"; case 4: case 5: return "mi"; case 6: return "ft"; case 7: return "yd"; default: return ""; }
 }
-std::string fitStreet(const std::string& isoIn) {  // the field shows about 15 characters and cuts on the left
-    std::string iso = isoIn;
-    const char* longForms[] = { "stra\xDF" "e", "Stra\xDF" "e", "strasse", "Strasse" };
-    for (int i = 0; i < 4; ++i) {                    // "...straße" -> "...str."
-        size_t p = iso.find(longForms[i]);
-        if (p != std::string::npos) iso.replace(p, strlen(longForms[i]), i % 2 ? "Str." : "str.");
+// display width of a UTF-8 string: latin counts 1, CJK/wide (cp >= 0x2E80) counts 2
+unsigned utf8Width(const std::string& x) {
+    unsigned w = 0;
+    for (size_t i = 0; i < x.size();) {
+        unsigned char c = (unsigned char)x[i];
+        unsigned cp = 0; size_t n = 0;
+        if (c < 0x80) { cp = c; n = 1; }
+        else if ((c & 0xE0) == 0xC0) { cp = c & 0x1F; n = 2; } else if ((c & 0xF0) == 0xE0) { cp = c & 0x0F; n = 3; }
+        else if ((c & 0xF8) == 0xF0) { cp = c & 0x07; n = 4; } else { ++i; continue; }
+        if (i + n > x.size()) break;
+        for (size_t k = 1; k < n; ++k) cp = (cp << 6) | ((unsigned char)x[i + k] & 0x3F);
+        i += n;
+        w += cp >= 0x2E80 ? 2 : 1;
     }
-    if (iso.size() <= 15) return iso;
-    if (iso.compare(0, 9, "Richtung ") == 0) iso.erase(0, 9);   // "Richtung Rhönstr." -> "Rhönstr."
-    if (iso.size() <= 15) return iso;
-    size_t cut = iso.rfind(' ', 15);                 // whole words only
-    if (cut == std::string::npos || cut < 6) cut = 14;
-    std::string r = iso.substr(0, cut);
+    return w;
+}
+// longest prefix fitting the width budget, whole UTF-8 characters only
+std::string utf8Cut(const std::string& x, unsigned maxw) {
+    unsigned w = 0; size_t end = 0;
+    for (size_t i = 0; i < x.size();) {
+        unsigned char c = (unsigned char)x[i];
+        size_t n = 1;
+        if ((c & 0xE0) == 0xC0) n = 2; else if ((c & 0xF0) == 0xE0) n = 3; else if ((c & 0xF8) == 0xF0) n = 4;
+        unsigned cw = c >= 0x80 && n >= 3 ? 2 : 1;           // cp >= 0x2E80 always has a 3-byte start
+        if (w + cw > maxw) break;
+        w += cw; i += n; end = i;
+    }
+    return x.substr(0, end);
+}
+std::string fitStreet(const std::string& utf8In) {  // the field shows about 15 latin characters and cuts on the left
+    std::string s = utf8In;
+    const char* longForms[] = { "stra\xC3\x9F" "e", "Stra\xC3\x9F" "e", "strasse", "Strasse" };
+    for (int i = 0; i < 4; ++i) {                    // "...straße" -> "...str."
+        size_t p = s.find(longForms[i]);
+        if (p != std::string::npos) s.replace(p, strlen(longForms[i]), i % 2 ? "Str." : "str.");
+    }
+    if (utf8Width(s) <= 15) return s;
+    if (s.compare(0, 9, "Richtung ") == 0) s.erase(0, 9);   // "Richtung Rhönstr." -> "Rhönstr."
+    if (utf8Width(s) <= 15) return s;
+    size_t cut = s.rfind(' ', 15);                   // whole words only
+    if (cut == std::string::npos || cut < 6) return utf8Cut(s, 15);
+    std::string r = s.substr(0, cut);
     while (!r.empty() && (r[r.size() - 1] == ' ' || r[r.size() - 1] == '-')) r.erase(r.size() - 1);
-    return r;
+    return utf8Width(r) <= 15 ? r : utf8Cut(r, 15);
 }
 
 // ---- road shields as bitmaps ------------------------------------------------------------------------------------------
@@ -708,6 +767,11 @@ int main(int argc, char** argv) {
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
     signal(SIGTERM, onSignal); signal(SIGINT, onSignal); signal(SIGPIPE, SIG_IGN);
+    if (FILE* f = fopen("/var/opt/hmi/data/rw/NbtAndroidAutoRT/cluster-encoding", "r")) {
+        int c = fgetc(f); fclose(f);
+        if (c >= '0' && c <= '3') g_enc = c - '0';
+    }
+    printf("[cluster] text encoding byte %d (0 UTF-16BE, 1 ISO-8859-15, 2 UTF-8)\n", g_enc);
     if (!g_most.setTap(&onMsg, NULL) || !g_most.start("NBTPROJ_CLUSTER")) return 3;
     for (int w = 0; w < 50 && g_most.state() != nbt::most::kUp && !g_stop; ++w) usleep(100000);
     if (g_most.state() != nbt::most::kUp) { printf("[cluster] MOST link not up\n"); return 3; }
@@ -766,7 +830,11 @@ int main(int argc, char** argv) {
             n.status = 1; n.type = 4; n.hasAngle = false; n.angle = 0; n.unit = 1; n.type2 = -1;
             n.dist = 800 - ((t - t0) / 1000 * 25) % 800;
             char d[16]; snprintf(d, sizeof(d), "%lld", n.dist); n.distText = d;
-            n.road = ((t - t0) / 20000) % 2 ? "B 40 Fulda" : "A 66 Frankfurt";   // shield changes every 20 s
+            switch ((t - t0) / 15000 % 3) {               // demo rotation every 15 s: latin, CJK, CJK long
+                case 1: n.road = "\xE9\xB9\xA4\xE5\xA4\xA7\xE7\xBA\xBF"; break;                    // 鹤大线
+                case 2: n.road = "\xE5\x8C\x97\xE4\xBA\xAC\xE5\xB8\x82\xE6\x9C\x9D\xE9\x98\xB3\xE5\x8C\xBA\xE6\x9C\x9B\xE4\xBA\xAC\xE8\xA1\x97"; break;   // 北京市朝阳区望京街
+                default: n.road = "A 66 Frankfurt"; break;
+            }
             n.lanes = "1o,1o,3h,3h"; n.speedLimit = 50;
         } else haveNav = readNav(n);
         const bool fresh = haveNav && time(0) - n.mtime < 15;   // the phone updates the position about every second while it guides
@@ -799,7 +867,7 @@ int main(int argc, char** argv) {
                 drawn = big; drawnAngle = ang; drawnLanes = n.lanes; drawnExits = n.exits;
             }
             // top line: street and distance of the current step (user 2026-11-08: the following step later)
-            std::string street = fitStreet(toIso(n.road));
+            std::string street = fitStreet(n.road);
             std::string dist = n.distText;
             // the cluster's big distance font has no comma (car 2026-11-10: "5,4" showed as "5 4"), the point works
             for (size_t i = 0; i < dist.size(); ++i) if (dist[i] == ',') dist[i] = '.';
@@ -819,7 +887,7 @@ int main(int argc, char** argv) {
                 } else { visible(kIconA, false); visible(kIconB, false); }
                 shownShield = key;
             }
-            if (!sh.empty()) street = fitStreet(toIso(withoutShield(n.road, sh)));
+            if (!sh.empty()) street = fitStreet(withoutShield(n.road, sh));
             if (street != shownStreet) { text(kStreet, street); shownStreet = street; }
             if (dist != shownDist) { text(kDist, dist); shownDist = dist; }
             if (unit != shownUnit) { text(kUnit, unit); shownUnit = unit; }

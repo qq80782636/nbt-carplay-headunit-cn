@@ -157,6 +157,21 @@ static void line(const char* l)
             say("input: NAV: the iPhone asked for %s (requestUI; carplay.nav-url replaces it)", url);
         }
         break;
+    case 65537:   /* MEDIA (the controller's MEDIA hard key): the Now Playing app, requestUI like NAV below;
+                     carplay.media-url replaces the URL (user 2026-12-08, not car-tested) */
+        if (value) {
+            char url[96] = "nowplaying:", b[96];   /* car 2026-12-08: nowplaying: opens CarPlay's Now Playing; music: is ignored */
+            const int k = file_read("/var/opt/hmi/data/rw/NbtAndroidAutoRT/carplay.media-url", b, sizeof(b) - 1);
+            if (k > 0) {
+                b[k] = 0;
+                b[strcspn(b, "\r\n")] = 0;
+                if (b[0])
+                    snprintf(url, sizeof(url), "%s", b);
+            }
+            airplay_request_ui(url);
+            say("input: MEDIA: the iPhone asked for %s (requestUI; carplay.media-url replaces it)", url);
+        }
+        break;
     case 79:
         if (value && access("/fs/ram3/nbt-aa-call", F_OK) == 0)
             say("input: phone button, call %d: the car's telephone has it, iDrive answers / ends it", g_call_status);

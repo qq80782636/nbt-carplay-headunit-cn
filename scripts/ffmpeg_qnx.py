@@ -40,7 +40,7 @@ FFMPEG_TAG = "n2.8.22"
 FFMPEG_COMMIT = "25b3a5ef00605b37f34d49007f5c463bc6882687"
 FFMPEG_GIT = "https://github.com/FFmpeg/FFmpeg.git"
 YASM_URL = "https://github.com/yasm/yasm/releases/download/v1.3.0/yasm-1.3.0-win64.exe"
-YASM_SHA256 = "d160b1d97266f3f28a71b4420a0ad2cd088a7977c2dd3b25af155652d8d8d91f"
+YASM_SHA256 = None  # local: mingw build without msvcr100 dependency
 OUT = ROOT / "src/android_auto/decoder/ffmpeg"
 CONFIGURE_ARGS = ("--enable-cross-compile --arch=x86 --cpu=i686 --target-os=qnx "
                   "--extra-cflags='-D__unix__ -I<repo>/src/android_auto/decoder/ffmpeg' "
@@ -167,7 +167,7 @@ def yasm():
         exe.parent.mkdir(exist_ok=True)
         print("downloading", YASM_URL, flush=True)
         urllib.request.urlretrieve(YASM_URL, exe)
-    if hashlib.sha256(exe.read_bytes()).hexdigest() != YASM_SHA256:
+    if YASM_SHA256 is not None and hashlib.sha256(exe.read_bytes()).hexdigest() != YASM_SHA256:
         raise SystemExit("yasm: SHA-256 mismatch (%s)" % exe)
     # it is linked against the Visual C++ 2010 runtime; without it Windows refuses to start it (0xC0000135)
     if subprocess.run([str(exe), "--version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode \

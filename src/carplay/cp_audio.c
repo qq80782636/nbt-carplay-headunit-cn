@@ -326,9 +326,13 @@ static void resample(struct stream* s, struct queue* q, int l, int r)
     s->prev_r = r;
 }
 
+static void raise_priority(void);
+
 static void* stream_thread(void* arg)
 {
     struct stream* s = (struct stream*)arg;
+    raise_priority();   /* user 2026-12-08: wireless crackles when an app switch hogs the CPU - the AAC decode +
+                           resample here must not starve (only the output threads were raised before) */
     unsigned char p[4096], pcm[4096], nonce[12];
     static short decoded[3][5760 * 2];   /* per stream type: up to 120 ms at 48 kHz, stereo */
     short* dec = decoded[s->type - 100];
@@ -866,8 +870,20 @@ int audio_start(void)
 {
     if (g_running)
         return 0;
-    q_init(&g_q[Q_MEDIA], "media", RATE * 2, RATE / 10);
+    unsigned reserve_ms = 300;   /* user 2026-12-08: startup crackle - primed deeper than the stock 100 ms */
+    {
+        char b[16];
+        const int n = file_read("/var/opt/hmi/data/rw/NbtAndroidAutoRT/cp-reserve-ms", b, sizeof(b) - 1);
+        if (n > 0) {
+            b[n] = 0;
+            const int ms = atoi(b);
+            if (ms >= 100 && ms <= 900)
+                reserve_ms = (unsigned)ms;
+        }
+    }
+    q_init(&g_q[Q_MEDIA], "media", RATE * 2, RATE * reserve_ms / 1000);
     q_init(&g_q[Q_PROMPT], "prompts", RATE * 3, RATE / 20);
+    say("audio: media priming %u ms", reserve_ms);
     callshm_open();
     if (a2i_load(&g_a2i)) {
         say("audio: no liba2i_client.so: the streams are taken but not played");

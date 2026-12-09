@@ -948,8 +948,25 @@ static void* worker(void* arg)
     return 0;
 }
 
+/* user 2026-12-08: the TEL key's Phone app request (ui_if_asked) in any Bluetooth mode, not only the
+ * CarPlay-only call mode - the call worker above never runs without it */
+static void* ui_thread(void* arg)
+{
+    (void)arg;
+    for (;;) {
+        ui_if_asked();
+        sleep_ms(100);
+    }
+    return 0;
+}
+
 void tel_start(void)
 {
+    static int g_ui_started = 0;
+    if (!g_ui_started) {
+        pthread_t t;
+        g_ui_started = !pthread_create(&t, 0, ui_thread, 0);
+    }
     /* wired and wireless alike (car 2026-12-03: the user's CarPlay is wireless, through the bridge board, and was left
      * out here, so its calls stayed in the media mix at the entertainment volume) */
     if (!g_mode || g_on)

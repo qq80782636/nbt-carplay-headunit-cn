@@ -3,6 +3,7 @@
 #include "car/ccs_input.hpp"
 
 #include <stdio.h>
+#include <unistd.h>
 
 namespace nbt {
 namespace car {
@@ -19,9 +20,10 @@ const uint16_t kDevCtrlKeys[] = { 0xE510, 0xE503, 0xE505, 0xE512, 0xE514, 0xE501
 
 } // namespace
 
-CcsInput::CcsInput() : pttAssistant_(false), cb_(NULL), user_(NULL), statusLogged_(0), ccsLogged_(0) {}
+CcsInput::CcsInput() : pttAssistant_(false), cb_(NULL), user_(NULL), statusLogged_(0), ccsLogged_(0), client_(NULL) {}
 
 bool CcsInput::attach(most::Client& client, const CcsConfig& cfg, CcsEventCb cb, void* user) {
+    client_ = &client;
     cb_ = cb;
     user_ = user;
     applyCcsConfig(cfg, dec_);
@@ -62,6 +64,28 @@ void CcsInput::onPtt(const most::View& m) {
     PttTracker::Result r = ptt_.feed((uint8_t)v, m.rxMs);
     if (r.kind == PttTracker::kPressed) {
         printf("[PTT] voice button pressed (15/%02X fkt 512 = 01)\n", m.inst);
+        // user 2026-12-08: ptt-siri on: Siri starts on the press, so the iPhone claims the microphone before the
+        // car's own voice dialog can (car test: on the release the car's dialog won the microphone)
+        if (pttAssistant_ && cb_ && access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/ptt-siri", F_OK) == 0) {
+            // user 2026-12-08: cancel frames spoofing the wheel, so the HMI's own voice dialog dies at once
+            // (its press is cancelled before its 750 ms timing); the real release afterwards is harmless
+            if (client_) {
+                for (int i = 0; i < 3; ++i) {
+                    nbt::most::Msg c;
+                    c.txType = m.txType; c.varTag = m.varTag; c.varVal = m.varVal;
+                    c.dst = m.dst; c.src = m.src;
+                    c.fblock = m.fblock; c.inst = m.inst; c.fkt = m.fkt; c.opType = m.op; c.hdrTag = 0xFFFFu;
+                    const uint8_t d[1] = { 3 };
+                    c.data.assign(d, d + 1);
+                    client_->send(c);
+                }
+                printf("[PTT] cancel frames injected against the car's voice dialog\n");
+            }
+            CcsEvent ev;
+            ev.kind = 1; ev.keycode = AAK_SEARCH; ev.delta = 0; ev.what = "PTT"; ev.cancel = 0;
+            ev.down = 1; cb_(ev, user_);
+            ev.down = 0; cb_(ev, user_);
+        }
         return;
     }
     if (r.kind == PttTracker::kIgnored) { printf("[PTT] voice button state %u (ignored)\n", v); return; }

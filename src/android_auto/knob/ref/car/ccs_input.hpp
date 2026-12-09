@@ -39,6 +39,7 @@ private:
 
     CcsDecoder dec_;
     PttTracker ptt_;
+    most::Client* client_;
     bool pttAssistant_;
     CcsEventCb cb_;
     void* user_;

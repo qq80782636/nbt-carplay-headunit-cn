@@ -24,7 +24,7 @@
  *
  * Threads
  *   main, inside NvKdLaunch: reads the FIFO, cuts it into access units, decodes, writes the picture as NV12 into a
- *     three-picture mailbox (the newest picture replaces one not yet taken); runs the window policy every <= 100 ms
+ *     three-picture mailbox (the newest picture replaces one not yet taken); runs the window policy every <= 20 ms
  *   display: takes the newest picture and, while the window is shown, uploads it (VideoFrame) and presents it
  *     (VideoRenderFrame); with nothing new for decoder.repeat ms, the last picture again (the car fades the window out
  *     when no picture comes for a short while: still screens such as YouTube Music flickered)
@@ -78,6 +78,11 @@
 #define RT_DIR "/var/opt/hmi/data/rw/NbtAndroidAutoRT"
 #define HIDDEN_FILE "/fs/ram3/nbt-aa-hidden"
 #define STATE_FILE "/fs/ram3/nbt-aa-state"
+/* written by the HMI plugin: gear (2 = reverse) and parking assistant (1 = on screen) */
+#define GEAR_FILE "/fs/ram3/nbt-aa-gear"
+#define PDC_FILE "/fs/ram3/nbt-aa-pdc"
+#define GEAR_REVERSE 2
+#define PDC_ON 1
 #define LAYER_VIDEO 1052
 #define STREAM_ID (-28)   /* -> layer 1024, EARLYVIDEO */
 
@@ -1376,6 +1381,34 @@ static void vol_text(const char* t, int x, int top)
     }
 }
 
+/* user 2026-12-08: the source names in Chinese - glyphs 108..113 (msyh, gen_cn_font.py): 108 yu2 109 le4,
+ * 110 dian4 111 hua4, 112 yin1 113 liang4, drawn by index like vol_text */
+static void vol_text_cn(int type, int x, int top)
+{
+    int idx[2];
+    idx[0] = type == 1 ? 108 : type == 2 ? 110 : 112;
+    idx[1] = type == 1 ? 109 : type == 2 ? 111 : 113;
+    memset(g_vol_text, 0, sizeof(g_vol_text));
+    for (int i = 0; i < 2; ++i) {
+        const int g = idx[i];
+        const unsigned char* bits = panel_bits + panel_glyphs[g].offset;
+        const int gw = panel_glyphs[g].width;
+        for (int pass = 0; pass < 2; ++pass) {
+            const int gx = x + panel_glyphs[g].left + pass;
+            for (int row = 0; row < PANEL_FONT_HEIGHT; ++row)
+                for (int col = 0; col < gw; ++col) {
+                    const int px = gx + col, py = top + row;
+                    if (px < 0 || px >= VOL_W || py < 0 || py >= VOL_H)
+                        continue;
+                    uint8_t* d = &g_vol_text[py * VOL_W + px];
+                    if (bits[row * gw + col] > *d)
+                        *d = bits[row * gw + col];
+                }
+        }
+        x += panel_glyphs[g].advance;
+    }
+}
+
 /* centred, its middle at 2/3 of the height; clear of the navigation bar (g_lay). "Alternative overlay position"
  * leaves it alone (only the trip box moves). */
 static int vol_x(void)
@@ -1444,7 +1477,7 @@ static int g_vol_base_muted = -1, g_vol_base_type = -1;
 static void vol_base(int muted, int type)
 {
     const int by = VOL_BAR_Y, iy = VOL_BAR_Y + (VOL_BAR_H - VOL_ICON_H) / 2;
-    vol_text(type == 1 ? "Entertainment" : type == 2 ? "Telephone call" : "Volume", VOL_BAR_X, VOL_TEXT_TOP);
+    vol_text_cn(type, VOL_BAR_X, VOL_TEXT_TOP);   /* user 2026-12-08: Chinese source names */
     for (int row = 0; row < VOL_H; ++row)
         for (int col = 0; col < VOL_W; ++col) {
             const int cover = vol_cover(col, row, 0), inner = vol_cover(col, row, 1);
@@ -1923,11 +1956,51 @@ static int debug_interaction(long long now)
     return on;
 }
 
+/* first number in the file ('{"gear":2}'), -1 if none */
+static int car_value(const char* path)
+{
+    char text[64];
+    const int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return -1;
+    const ssize_t n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    text[n > 0 ? n : 0] = 0;
+    const char* d = text;
+    while (*d && (*d < '0' || *d > '9'))
+        ++d;
+    return *d ? atoi(d) : -1;
+}
+
+/* 2: reverse just engaged (for 1 s), 1: parking assistant on, 0: neither.
+ * Our picture has to stop at once: the window server needs about 0.25 s of silence from our stream before the
+ * camera's stream starts, otherwise it asserts when the camera closes and the head unit resets (DECODER.md). */
+static int camera_coming(long long now)
+{
+    static long long read_at, reverse_until;
+    static int gear = -1, pdc = -1;
+    if (now >= read_at) {
+        read_at = now + 20;
+        /* the plugin empties the file before writing: no number keeps the last value */
+        const int g = car_value(GEAR_FILE), p = car_value(PDC_FILE);
+        if (g >= 0) {
+            if (g == GEAR_REVERSE && gear != GEAR_REVERSE)
+                reverse_until = now + 1000;
+            gear = g;
+        }
+        if (p >= 0)
+            pdc = p;
+    }
+    return now < reverse_until ? 2 : pdc == PDC_ON;
+}
+
 static void window_policy(void)
 {
     const long long now = now_ms();
+    const int camera = camera_coming(now);   /* 2: reverse just engaged, 1: parking assistant on */
     /* a picture of this session first: the stream still holds the previous session's last one */
-    int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now);
+    int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now) &&
+               camera != 2;
     if (show && g_opt.stale_ms && now - g_win.last_picture >= g_opt.stale_ms) {
         if (!g_win.stale_said)
             say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
@@ -1939,7 +2012,7 @@ static void window_policy(void)
     else {
         if (!g_win.hide_from)
             g_win.hide_from = now + 400;
-        if (g_win.shown == 1 && now < g_win.hide_from)
+        if (g_win.shown == 1 && now < g_win.hide_from && !camera)
             show = 1;   /* not yet */
     }
     if (!g_car.ready || (show == g_win.shown && now < g_win.refresh_at)) {
@@ -1947,7 +2020,8 @@ static void window_policy(void)
         return;
     }
     if (show != g_win.shown)
-        say("window: %s", show ? "shown" : "hidden");
+        say("window: %s%s", show ? "shown" : "hidden",
+            show || !camera ? "" : camera == 2 ? " at once (reverse)" : " at once (parking assistant)");
     window_set(show);
     g_win.shown = show;
     g_win.refresh_at = now + 2000;
@@ -2332,7 +2406,8 @@ static int read_session(int fd)
             fd_set in;
             FD_ZERO(&in);
             FD_SET(fd, &in);
-            struct timeval wait = {0, 100000};
+            /* 20 ms: reverse has to be seen quickly (camera_coming) */
+            struct timeval wait = {0, 20000};
             if (select(fd + 1, &in, 0, 0, &wait) <= 0)
                 continue;
         }
