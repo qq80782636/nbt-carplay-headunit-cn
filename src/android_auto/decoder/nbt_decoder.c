@@ -2059,8 +2059,10 @@ static int camera_coming(long long now)
         /* the plugin empties the file before writing: no number keeps the last value */
         const int g = car_value(GEAR_FILE), p = car_value(PDC_FILE);
         if (g >= 0) {
-            if (g == GEAR_REVERSE && gear != GEAR_REVERSE)
-                reverse_until = now + 1000;
+            /* the whole reverse, not just its start: the camera stays up for the manoeuvre and the server asserts
+             * when it closes if our frames are flowing then — the 1 s at the start only covered quick tests */
+            if (g == GEAR_REVERSE)
+                reverse_until = now + 3000;
             gear = g;
         }
         if (p >= 0)
@@ -2075,7 +2077,7 @@ static void window_policy(void)
     const int camera = camera_coming(now);   /* 2: reverse just engaged, 1: parking assistant on */
     /* a picture of this session first: the stream still holds the previous session's last one */
     int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now) &&
-               camera != 2;
+               !camera;   /* camera 1 (parking assistant) counts too: frames flowing at the camera's close reset it */
     if (show && g_opt.stale_ms && now - g_win.last_picture >= g_opt.stale_ms) {
         if (!g_win.stale_said)
             say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
