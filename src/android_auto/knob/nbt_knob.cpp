@@ -1168,12 +1168,12 @@ bool telPhoneApp(const char* key) {
     if (nowMs() - g_telHandledAtMs < 2000) { printf("[Tel] %s: too soon after the last press, ignored\n", key); return true; }
     g_telHandledAtMs = nowMs();
     if (g_telInPhoneAtMs && nowMs() - g_telInPhoneAtMs < 45000) {
-        /* pressed again while the Phone app should be up: CarPlay's BACK (knob back bit, keycode 4) instead of
-           opening it again. Imperfect when the driver left it some other way - the next press just backs once more */
+        /* pressed again while the Phone app should be up (user 2026-12-09): CarPlay's HOME, the dashboard - not
+           BACK, which is "up one level" and walks out of CarPlay at the top (car-tested, same evening) */
         g_telInPhoneAtMs = 0;
-        wheelKeyLine(4, 1, "TEL-BACK");
-        wheelKeyLine(4, 0, "TEL-BACK");
-        printf("[Tel] %s: in the Phone app already, BACK instead\n", key);
+        wheelKeyLine(3, 1, "TEL-HOME");
+        wheelKeyLine(3, 0, "TEL-HOME");
+        printf("[Tel] %s: in the Phone app already, CarPlay's home instead\n", key);
         return true;
     }
     const bool hidden = access("/fs/ram3/nbt-aa-hidden", F_OK) == 0;
@@ -2589,8 +2589,13 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
     // iDrive still jumps to its media, the plugin takes it off again (nbt-aa-phone-back, as in telPhoneApp)
     if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !strcmp(ev.what, "MEDIA") &&
         sessionRunning() && carPlaySession()) {
-        g_mediaDownAtMs = nowMs();
+        /* car 2026-12-09: mashing MEDIA made iDrive jump to its media over and over and ate the yank-backs -
+           the driver ended in iDrive's menu. 2 s debounce, as TEL's; the long-press watch still starts here */
+        static long long s_mediaHandledAtMs = 0;
+        g_mediaDownAtMs = nowMs();          /* the long-press watch arms on every down, debounced or not */
         g_mediaLongDone = false;
+        if (nowMs() - s_mediaHandledAtMs < 2000) { printf("[Knob] MEDIA: too soon after the last press, ignored\n"); return; }
+        s_mediaHandledAtMs = nowMs();
         wheelKeyLine(65537, 1, "MEDIA");
         wheelKeyLine(65537, 0, "MEDIA");
         g_srcBackAtMs = nowMs() + 400;   // v12 timing (v13's 150 was car-tested worse: no resume); iDrive's own MEDIA jump switched the source away, take it back fast
