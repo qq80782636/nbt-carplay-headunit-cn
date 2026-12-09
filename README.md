@@ -34,15 +34,15 @@
 ## 安装
 
 ### 前置条件
-1. 车机已解锁 SSH（root 密码自行查阅 supramkv 论坛帖）
-2. BimmerCode 给 HU_NBT 开通三项编码：`A4A_REMOTE_APPS`、`REMOTE_HMI`、`CONNECTED_DRIVE`
-3. ENET 线直连笔记本，车机地址 `169.254.199.99`
+1. **车机已解锁 SSH**——root 密码 `ts&SK412`（NBT 通用）。没解锁的自行解决（U盘免费解锁，教程里给了论坛原帖链接）；装过 JayJay/valinet 原版的 = 已解锁
+2. ENET 线直连笔记本，车机地址 `169.254.199.99`
+3. （多数车不需要）如装完菜单不显示 CarPlay 入口，再用 BimmerCode 给 HU_NBT 开通 `A4A_REMOTE_APPS`/`REMOTE_HMI`/`CONNECTED_DRIVE`——详见完整教程附录
 
 **完整教程（从零到CarPlay）见 [完整教程.md](完整教程.md)**——root解锁、编码、安装、验证一条线。不会命令行可用 [AI安装提示词.md](AI安装提示词.md) 让AI代劳。
 
 ### 步骤
-2. 下载本项目 Release 里的 `NBT-CarPlay-CN-Installer-2026.12.09.zip` 并解压
-3. 安装 Python3，运行 `pip install -r requirements.txt`，然后 `python nbt_aa_installer.py`，按提示输入车机 root 密码即可全自动安装
+2. 下载 Release 里的 `NBT-CarPlay-CN-Installer-2026.12.09.exe`（Windows图形界面，双击即用；Mac/Linux用zip里的Python版）
+3. 运行安装器，输入 root 密码 `ts&SK412`，全自动安装
 4. 安装器会自动重启 HMI。**绝对不要在车机上运行 `/sbin/shutdown`**，会导致主机锁死只能断电瓶！
 
 
