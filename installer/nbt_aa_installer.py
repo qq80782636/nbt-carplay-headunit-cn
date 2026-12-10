@@ -77,7 +77,7 @@ def _is_german():
 GERMAN = _is_german()
 T = {
     'host': ('IP-Adresse des NBT', 'NBT 主机 IP 地址'),
-    'port': ('Port', 'Port'),
+    'port': ('Port', '端口'),
     'user': ('Benutzer', '用户名'),
     'password': ('Passwort', '密码'),
     'install': ('Installieren / Aktualisieren', '安装 / 更新'),
