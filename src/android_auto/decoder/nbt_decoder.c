@@ -1407,6 +1407,34 @@ static void vol_text(const char* t, int x, int top)
     }
 }
 
+/* user 2026-12-08: the source names in Chinese - glyphs 108..113 (msyh, gen_cn_font.py): 108 yu2 109 le4,
+ * 110 dian4 111 hua4, 112 yin1 113 liang4, drawn by index like vol_text */
+static void vol_text_cn(int type, int x, int top)
+{
+    int idx[2];
+    idx[0] = type == 1 ? 108 : type == 2 ? 110 : 112;
+    idx[1] = type == 1 ? 109 : type == 2 ? 111 : 113;
+    memset(g_vol_text, 0, sizeof(g_vol_text));
+    for (int i = 0; i < 2; ++i) {
+        const int g = idx[i];
+        const unsigned char* bits = panel_bits + panel_glyphs[g].offset;
+        const int gw = panel_glyphs[g].width;
+        for (int pass = 0; pass < 2; ++pass) {
+            const int gx = x + panel_glyphs[g].left + pass;
+            for (int row = 0; row < PANEL_FONT_HEIGHT; ++row)
+                for (int col = 0; col < gw; ++col) {
+                    const int px = gx + col, py = top + row;
+                    if (px < 0 || px >= VOL_W || py < 0 || py >= VOL_H)
+                        continue;
+                    uint8_t* d = &g_vol_text[py * VOL_W + px];
+                    if (bits[row * gw + col] > *d)
+                        *d = bits[row * gw + col];
+                }
+        }
+        x += panel_glyphs[g].advance;
+    }
+}
+
 /* centred, its middle at 2/3 of the height; clear of the navigation bar (g_lay). "Alternative overlay position"
  * leaves it alone (only the trip box moves). */
 static int vol_x(void)
@@ -1475,7 +1503,7 @@ static int g_vol_base_muted = -1, g_vol_base_type = -1;
 static void vol_base(int muted, int type)
 {
     const int by = VOL_BAR_Y, iy = VOL_BAR_Y + (VOL_BAR_H - VOL_ICON_H) / 2;
-    vol_text(type == 1 ? "Entertainment" : type == 2 ? "Telephone call" : "Volume", VOL_BAR_X, VOL_TEXT_TOP);
+    vol_text_cn(type, VOL_BAR_X, VOL_TEXT_TOP);   /* user 2026-12-08: Chinese source names */
     for (int row = 0; row < VOL_H; ++row)
         for (int col = 0; col < VOL_W; ++col) {
             const int cover = vol_cover(col, row, 0), inner = vol_cover(col, row, 1);
@@ -2039,8 +2067,10 @@ static int camera_coming(long long now)
         /* the plugin empties the file before writing: no number keeps the last value */
         const int g = car_value(GEAR_FILE), p = car_value(PDC_FILE);
         if (g >= 0) {
-            if (g == GEAR_REVERSE && gear != GEAR_REVERSE)
-                reverse_until = now + 1000;
+            /* the whole reverse, not just its start: the camera stays up for the manoeuvre and the server asserts
+             * when it closes if our frames are flowing then — the 1 s at the start only covered quick tests */
+            if (g == GEAR_REVERSE)
+                reverse_until = now + 3000;
             gear = g;
         }
         if (p >= 0)
@@ -2055,7 +2085,7 @@ static void window_policy(void)
     const int camera = camera_coming(now);   /* 2: reverse just engaged, 1: parking assistant on */
     /* a picture of this session first: the stream still holds the previous session's last one */
     int show = g_win.last_picture && access(HIDDEN_FILE, F_OK) != 0 && session_running(now) && !debug_interaction(now) &&
-               camera != 2;
+               !camera;   /* camera 1 (parking assistant) counts too: frames flowing at the camera's close reset it */
     if (show && g_opt.stale_ms && now - g_win.last_picture >= g_opt.stale_ms) {
         if (!g_win.stale_said)
             say("window: no picture for %ld ms, hidden", g_opt.stale_ms);
