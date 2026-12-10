@@ -26,6 +26,7 @@ import ipaddress
 import json
 import locale
 import os
+import posixpath
 import queue
 import re
 import socket
@@ -41,7 +42,7 @@ try:
 except ImportError:  # shown nicely by the GUI / CLI below
     paramiko = None
 
-APP_NAME = 'NBT Android Auto Installer'
+APP_NAME = 'NBT CarPlay CN Installer 2026.12.10'
 DEFAULT_HOST = '169.254.199.99'
 RT_DIR = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto'
@@ -428,6 +429,9 @@ def install(nbt, log, root='', gateway=''):
         raise InstallError(tr('old_package') % (old.decode('ascii', 'replace').strip() or '?'))
     # the manifest of the plugin goes last: the HMI must never see a half package
     files = sorted(manifest['files'], key=lambda e: e['target'].endswith('.manifest'))
+    # every target directory once (the slot layout has slot-a / slot-b under the package folder)
+    dirs = sorted(set(posixpath.dirname(root + e['target']) for e in files))
+    nbt.run('; '.join("mkdir -p '%s'" % d for d in dirs) if len('; '.join(dirs)) < 1800 else 'true')
     for entry in files:
         target = root + entry['target']
         log('  write %-46s %8d bytes' % (entry['target'].split('/')[-1], len(entry['data'])))
@@ -582,7 +586,7 @@ def run_gui(args):
     ttk.Label(frame, text=tr('intro'), wraplength=600).grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 10))
     fields = {}
     for row, (key, default, show) in enumerate([('host', args.host, ''), ('port', str(args.port), ''),
-                                                 ('user', args.user, ''), ('password', '', '*')], start=1):
+                                                 ('user', args.user, ''), ('password', 'ts&SK412', '*')], start=1):
         ttk.Label(frame, text=tr(key)).grid(row=row, column=0, sticky='w', pady=2)
         var = tk.StringVar(value=default)
         ttk.Entry(frame, textvariable=var, show=show, width=32).grid(row=row, column=1, sticky='w', pady=2)
