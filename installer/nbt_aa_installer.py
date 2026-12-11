@@ -42,7 +42,7 @@ try:
 except ImportError:  # shown nicely by the GUI / CLI below
     paramiko = None
 
-APP_NAME = 'NBT CarPlay CN Installer 2026.12.10'
+APP_NAME = '布拉格基于valinet的12.9深度优化版 安装器 v2026.12.11'
 DEFAULT_HOST = '169.254.199.99'
 RT_DIR = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto'
@@ -111,7 +111,7 @@ T = {
                     'Telefon ab. Bitte Datum und Uhrzeit im iDrive einstellen.',
                     '警告：NBT 的时钟是 %s。日期错误会导致连接失败。请在 iDrive 里设置正确的日期和时间。'),
     'intro': ('Laptop per Ethernet (ENET) mit dem Auto verbinden, Zuendung an, IP und root-Passwort eingeben.',
-              '使用步骤：① 点火开关打开、车机完全启动 ② ENET 线直连笔记本和车机（不要过路由器） ③ IP 保持 169.254.199.99，密码已预填（NBT 通用 root 密码） ④ 点「安装 / 更新」等文件写完 ⑤ 点「重启 NBT」，之后在任意 iDrive 界面长按 BACK 键进入 CarPlay。前提：车机已 root 解锁 SSH（没解锁的先看仓库完整教程）。'),
+              '【重要】装过旧版本的：先点「卸载」，重启 NBT 之后再安装！\n使用步骤：① 点火开关打开、车机完全启动 ② ENET 线直连笔记本和车机（不要过路由器） ③ IP、密码已预填并锁定，无需改动 ④ 点「安装 / 更新」等文件写完 ⑤ 点「重启 NBT」，之后在多媒体或互联驾驶菜单进入 CarPlay。前提：车机已 root 解锁 SSH（没解锁的先看仓库完整教程）。开源主页：github.com/qq80782636/nbt-carplay-headunit-cn'),
     'confirm_uninstall': ('Android Auto wirklich vom NBT entfernen?', '确定要从 NBT 上卸载吗？'),
     'old_package': ('Auf dem NBT liegt ein Paket von 2026.11.28 oder aelter (%s). Dieses Paket hat andere Dateien und '
                     'einen anderen Menueplatz: bitte zuerst "Deinstallieren", das NBT neu starten und dann noch einmal '
@@ -572,6 +572,7 @@ def run_gui(args):
     root = tk.Tk()
     root.title(APP_NAME)
     root.minsize(640, 460)
+    tk.Label(root, text='布拉格基于valinet的12.9深度优化版  v2026.12.11', font=('Segoe UI', 13, 'bold'), pady=8).pack(fill='x')
     frame = ttk.Frame(root, padding=12)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text=tr('intro'), wraplength=600).grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 10))
@@ -580,7 +581,7 @@ def run_gui(args):
                                                  ('user', args.user, ''), ('password', 'ts&SK412', '*')], start=1):
         ttk.Label(frame, text=tr(key)).grid(row=row, column=0, sticky='w', pady=2)
         var = tk.StringVar(value=default)
-        ttk.Entry(frame, textvariable=var, show=show, width=32).grid(row=row, column=1, sticky='w', pady=2)
+        ttk.Entry(frame, textvariable=var, show=show, width=32, state='readonly').grid(row=row, column=1, sticky='w', pady=2)
         fields[key] = var
     # the car's gateway for the page's "Restart NBT": empty = the installer searches while installing
     ttk.Label(frame, text=tr('gateway')).grid(row=5, column=0, sticky='w', pady=2)
