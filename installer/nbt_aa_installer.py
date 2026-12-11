@@ -42,7 +42,7 @@ try:
 except ImportError:  # shown nicely by the GUI / CLI below
     paramiko = None
 
-APP_NAME = '布拉格基于valinet的12.9深度优化版 安装器 v2026.12.11'
+APP_NAME = '布拉格基于valinet的12.9深度优化版 安装器 v2026.12.12'
 DEFAULT_HOST = '169.254.199.99'
 RT_DIR = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto'
@@ -111,7 +111,7 @@ T = {
                     'Telefon ab. Bitte Datum und Uhrzeit im iDrive einstellen.',
                     '警告：NBT 的时钟是 %s。日期错误会导致连接失败。请在 iDrive 里设置正确的日期和时间。'),
     'intro': ('Laptop per Ethernet (ENET) mit dem Auto verbinden, Zuendung an, IP und root-Passwort eingeben.',
-              '【重要】装过旧版本的：先点「卸载」，重启 NBT 之后再安装！\n使用步骤：① 点火开关打开、车机完全启动 ② ENET 线直连笔记本和车机（不要过路由器） ③ IP、密码已预填并锁定，无需改动 ④ 点「安装 / 更新」等文件写完 ⑤ 点「重启 NBT」，之后在多媒体或互联驾驶菜单进入 CarPlay。前提：车机已 root 解锁 SSH（没解锁的先看仓库完整教程）。开源主页：github.com/qq80782636/nbt-carplay-headunit-cn\n【注意】① 装过旧版本必须先点「卸载」→ 重启 NBT → 再点「安装 / 更新」，顺序不能反！② 刷机后要关闭蓝牙使用！③ 不要改高级设置（已按最优配置封装，改动会导致快捷键等功能失效）！'),
+              '【重要】装过旧版本的：先点「卸载」，重启 NBT 之后再安装！\n使用步骤：① 点火开关打开、车机完全启动 ② ENET 线直连笔记本和车机（不要过路由器） ③ IP、密码已预填并锁定，无需改动 ④ 点「安装 / 更新」等文件写完 ⑤ 点「重启 NBT」，之后在多媒体或互联驾驶菜单进入 CarPlay。前提：车机已 root 解锁 SSH（没解锁的先看仓库完整教程）。开源主页：github.com/qq80782636/nbt-carplay-headunit-cn\n【注意】① 装过旧版本必须先点「卸载」→ 重启 NBT → 再点「安装 / 更新」，顺序不能反！② 刷机后要关闭蓝牙使用！③ 不要改高级设置（已按最优配置封装，改动会导致快捷键等功能失效）！④ 刷完没声音的：在车机 CarPlay 关于页把槽位切成 B（声音修复槽），重启即恢复出声！'),
     'confirm_uninstall': ('Android Auto wirklich vom NBT entfernen?', '确定要从 NBT 上卸载吗？'),
     'old_package': ('Auf dem NBT liegt ein Paket von 2026.11.28 oder aelter (%s). Dieses Paket hat andere Dateien und '
                     'einen anderen Menueplatz: bitte zuerst "Deinstallieren", das NBT neu starten und dann noch einmal '
@@ -572,7 +572,7 @@ def run_gui(args):
     root = tk.Tk()
     root.title(APP_NAME)
     root.minsize(640, 460)
-    tk.Label(root, text='布拉格基于valinet的12.9深度优化版  v2026.12.11', font=('Segoe UI', 13, 'bold'), pady=8).pack(fill='x')
+    tk.Label(root, text='布拉格基于valinet的12.9深度优化版  v2026.12.12', font=('Segoe UI', 13, 'bold'), pady=8).pack(fill='x')
     frame = ttk.Frame(root, padding=12)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text=tr('intro'), wraplength=600).grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 10))
