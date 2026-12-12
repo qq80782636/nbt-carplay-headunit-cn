@@ -42,7 +42,7 @@ try:
 except ImportError:  # shown nicely by the GUI / CLI below
     paramiko = None
 
-APP_NAME = '布拉格基于valinet的12.9深度优化版 安装器 v2026.12.12'
+APP_NAME = '布拉格基于valinet的12.12深度优化版 安装器 v2026.12.13'
 DEFAULT_HOST = '169.254.199.99'
 RT_DIR = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto'
@@ -224,7 +224,9 @@ class Nbt:
                 out.extend(channel.recv(65536))
             while channel.recv_stderr_ready():
                 err.extend(channel.recv_stderr(65536))
-            if channel.exit_status_ready() and not channel.recv_ready() and not channel.recv_stderr_ready():
+            # 按EOF判断完成而非exit status：OpenSSH在命令退出时立刻发exit status，但输出还堆在缓冲区
+            #（session.c session_exit_message），慢链路上1MB回读会读短（上游2026-12-12修复，CN合并）
+            if (channel.eof_received or channel.closed) and channel.exit_status_ready()                     and not channel.recv_ready() and not channel.recv_stderr_ready():
                 break
             if time.monotonic() > deadline:
                 channel.close()
@@ -237,14 +239,25 @@ class Nbt:
         return code, bytes(out), bytes(err)
 
     def put(self, data, target, mode):
-        """Write data to target atomically: target.tmp, read back, compare, chmod, rename."""
+        """Write data to target atomically: target.tmp, read back, compare, chmod, rename.
+        Retries up to 3 times: ENET links occasionally corrupt large transfers (CN 2026-12-12)."""
         tmp = target + '.tmp'
-        self.run("cat > '%s'" % tmp, stdin=data)
-        _, back, _ = self.run("cat '%s'" % tmp)
-        if back != data:
+        # timeout scales with size: a slow or lossy ENET link must still make it (CN 2026-12-12)
+        write_timeout = 120 + len(data) // 10240
+        for attempt in range(3):
+            try:
+                self.run("cat > '%s'" % tmp, stdin=data, timeout=write_timeout)
+                _, back, _ = self.run("cat '%s'" % tmp, timeout=write_timeout)
+            except InstallError as exc:
+                self.run("rm -f '%s'" % tmp, check=False)
+                self.log('  传输失败（%s），重传（%d/3）……' % (exc, attempt + 1))
+                continue
+            if back == data:
+                self.run("chmod %s '%s' && mv '%s' '%s'" % (mode, tmp, tmp, target))
+                return
             self.run("rm -f '%s'" % tmp, check=False)
-            raise InstallError('回读校验不符：' + target)
-        self.run("chmod %s '%s' && mv '%s' '%s'" % (mode, tmp, tmp, target))
+            self.log('  回读校验不符，重传（%d/3）……' % (attempt + 1))
+        raise InstallError('写入失败（重传3次仍失败，检查网线质量/换网口）：' + target)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -430,6 +443,18 @@ def install(nbt, log, root='', gateway=''):
     dpi = root + RT_DIR + '/vid.dpi'
     nbt.run("test -f '%s' || echo 100 > '%s'" % (dpi, dpi))
     nbt.run("rm -f '%s/disabled'" % (root + RT_DIR))
+    # CN 2026-12-13：装哪个槽就直接给哪个槽写 proven——12.12 装载器的 unproven 机制会在2分钟
+    # 短启动后把入口标没（车主反馈最多的丢入口故障）；boot.guard 本身已有崩溃循环保护，
+    # unproven 对我们是纯副作用。同时清掉残留的 unproven 标记。
+    slots_written = sorted(set(
+        sl for sl in ('slot-a', 'slot-b')
+        if any(('/' + sl + '/') in e['target'] or e['target'].startswith(sl + '/') for e in files)
+    ))
+    for sl in slots_written:
+        sd = root + RT_DIR + '/' + sl
+        nbt.run("rm -f '%s/unproven' && touch '%s/proven'" % (sd, sd))
+    if slots_written:
+        log('  已写入槽位 %s 并标记为已验证（防短启动丢入口）' % '/'.join(slots_written))
     # the restart guard of boot.sh ("<fast starts> <starts skipped>"): an install / update gives it a fresh start
     _, guard, _ = nbt.run("cat '%s/boot.guard'" % (root + RT_DIR), check=False)
     guard = guard.decode('ascii', 'replace').split()
@@ -572,7 +597,7 @@ def run_gui(args):
     root = tk.Tk()
     root.title(APP_NAME)
     root.minsize(640, 460)
-    tk.Label(root, text='布拉格基于valinet的12.9深度优化版  v2026.12.12', font=('Segoe UI', 13, 'bold'), pady=8).pack(fill='x')
+    tk.Label(root, text='布拉格基于valinet的12.12深度优化版  v2026.12.13', font=('Segoe UI', 13, 'bold'), pady=8).pack(fill='x')
     frame = ttk.Frame(root, padding=12)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text=tr('intro'), wraplength=600).grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 10))

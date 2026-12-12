@@ -202,6 +202,7 @@ const char* const kPkgDir="/var/opt/hmi/data/rw/NbtAndroidAutoRT/";
 const char* const kSlotInfo="/fs/ram3/nbt-aa-slot-info";
 const char* const kSlotMain="libNbtAndroidAutoMain.so";
 const char* const kSlotMark="unproven";
+const char* const kSlotProven="proven";
 char g_slot=0;
 char g_slotDir[128];
 void slotFind() {
@@ -274,7 +275,7 @@ const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel
 // decoder.panelpage2: the overlay's "Vehicle" page kept by the cluster's overlay menu, nbt_knob;
 // carplay.480: legacy 480p option before in-place hardware decoder reconfiguration made 480p CarPlay the default)
 const char* const kOldFlags[]={"anamorph","center800","classic","decoder.hw","start-at-boot.off","nav-off","maintain-bt-off",
-                               "call-to-carplay","decoder.panelpage2","carplay.480"};
+                               "call-to-carplay","decoder.panelpage2","carplay.480","audio-resample"};
 void pkgPath(const char* name,char* out,size_t size) { snprintf(out,size,"%s%s",kPkgDir,name); }
 bool flagSet(Flag f) {
     char path[128];pkgPath(kFlagFile[f],path,sizeof(path));
@@ -471,20 +472,59 @@ void plog(const char* what,int a);
 void* autostartThread(void*) { launchService(); return 0; }
 // The slot's "unproven" mark (aa_loader.c, user 2026-12-06): this start ran 2 minutes, so the slot is good; a start that
 // does not get so far (iDrive or the head unit went down) leaves it, and the loader starts the other slot next time.
+// Once per version (user 2026-12-11): the file "proven" goes into the slot with it, and the loader no longer sets the
+// mark, so a later start cut short (woken by a door, asleep again within 2 minutes: car 2026-12-10) does not take the
+// slot away; the installer removes "proven" with a new version. A slot proven before: nothing to do here.
 // A mark newer than this start is the installer's, writing into this very slot (--slot): it stays, the installer
-// removes it when the slot is complete.
+// removes it when the slot is complete, and the slot is not proven.
+// The stability notice (user 2026-12-11): during those 2 minutes nbt_decoder shows "Checking new version for stability
+// (m:ss)..." in red over iDrive and over the phone's picture, then "Successfully validated..." in green for 10 s
+// (src/android_auto/decoder/nbt_decoder.c, "the stability notice"). kNoticeFile tells it which and until when, in
+// CLOCK_MONOTONIC seconds (the same clock in every process): "checking <end>" or "validated <end>". No file: nothing
+// to show. In RAM, so a reboot ends it.
+const char* const kNoticeFile="/fs/ram3/nbt-aa-notice";
 time_t g_startTime=0;
 volatile sig_atomic_t g_stopping=0;
-void* provenThread(void*) {
-    for(int i=0;i<120;++i){
-        if(g_stopping)return 0;
-        sleep(1);
+void noticeSet(const char* what,long end) {
+    if(!what){unlink(kNoticeFile);return;}
+    char text[48],tmp[64];
+    const int n=snprintf(text,sizeof(text),"%s %ld\n",what,end);
+    snprintf(tmp,sizeof(tmp),"%s.tmp",kNoticeFile);
+    const int fd=open(tmp,O_WRONLY|O_CREAT|O_TRUNC,0644);
+    if(fd<0)return;
+    const bool ok=n>0&&write(fd,text,(size_t)n)==n;
+    close(fd);
+    if(ok)rename(tmp,kNoticeFile); else unlink(tmp);
+}
+// until the monotonic second end (looked at every 250 ms); false when destroy() came first
+bool provenWait(long end) {
+    while(mono_s()<end){
+        if(g_stopping)return false;
+        usleep(250000);
     }
-    if(g_stopping)return 0;
+    return !g_stopping;
+}
+// started by create() only for a slot not proven yet (g_slotProven): a proven one runs nothing of this
+bool g_slotProven=false;
+void* provenThread(void*) {
+    const long end=mono_s()+120;
+    noticeSet("checking",end);
+    plog("slot not proven yet: checking for 2 minutes, the notice on screen",0);
+    if(!provenWait(end)){noticeSet(0,0);return 0;}
     char mark[160];slotPath(kSlotMark,mark,sizeof(mark));
     struct stat st;
-    if(stat(mark,&st)==0&&st.st_mtime>g_startTime+5){plog("slot ran 2 minutes, its mark is newer (an install): kept",0);return 0;}
-    plog("slot ran 2 minutes, its mark removed",unlink(mark)==0?1:0);
+    if(stat(mark,&st)==0&&st.st_mtime>g_startTime+5){
+        plog("slot ran 2 minutes, its mark is newer (an install): kept",0);
+        noticeSet(0,0);
+        return 0;
+    }
+    const int removed=unlink(mark)==0?1:0;
+    char proven[160];slotPath(kSlotProven,proven,sizeof(proven));touch(proven);
+    plog("slot ran 2 minutes: proven, its mark removed",removed);
+    const long shown=mono_s()+10;
+    noticeSet("validated",shown);
+    provenWait(shown);
+    noticeSet(0,0);
     return 0;
 }
 long now_s() { struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (long)t.tv_sec; }
@@ -985,7 +1025,9 @@ public:
         if(!g_pdcActive)unlink(kHidden);
         plog(why,running?1:0);
     }
-    // HMI thread, every 500 ms while one of our pages has the focus: status text, the settings' models
+    // HMI thread, every 500 ms while one of our pages has the focus: status text, the settings' models. Those only while
+    // a menu page has the focus (its focus refreshes them all, menuFocusBit): none is on the hold state, and with the
+    // picture on screen they cost about 30 file look-ups every 500 ms on this thread (emulator 2026-12-12)
     void run() {
         if(stopping||!app){polling=false;return;}
         if(!holdFocused()&&!menuMask){polling=false;return;}
@@ -995,7 +1037,7 @@ public:
             shownText=text;
         }
         showStep(text);
-        showModels(false);
+        if(menuMask)showModels(false);
         app->post(this,500);
     }
     void startPolling(unsigned delay) { if(!polling&&!stopping){polling=true;app->post(this,delay);} }
@@ -1022,19 +1064,38 @@ public:
             shownStepping=0;
             return;
         }
-        // the words up to kStepWidth characters on the first line, the rest (cut at kStepWidth) on the second
-        size_t len=strlen(step),cut=len;
-        if(len>kStepWidth){
-            cut=kStepWidth;
-            while(cut>0&&step[cut]!=' ')--cut;
-            if(cut==0)cut=kStepWidth;
-        }
-        snprintf(line1,sizeof(line1),"%*s%.*s",(int)kHoldPad,"",(int)cut,step);
-        const char* rest=step+cut;
-        while(*rest==' ')++rest;
-        snprintf(line2,sizeof(line2),"%*s%.*s",*rest?(int)kHoldPad:0,"",(int)kStepWidth,rest);
-        app->updateModel(kStepModel1,line1);
-        app->updateModel(kStepModel2,line2);
+        // CN build: the display's runtime text is Latin-1 only (Chinese impossible), so the step strings
+        // are the text database's 300..; nbt_carplay writes them in English, the table maps them over.
+        // kStepModel1 is a textIdModel in the XML here (as the status line's 761); line 2 stays empty.
+        static const struct { const char* en; unsigned id; } kStepText[]={
+            {"CarPlay: AirPlay pairing",300},
+            {"CarPlay: checking the authentication chip",301},
+            {"CarPlay: connecting to the iPhone",302},
+            {"CarPlay: iAP2 link",303},
+            {"CarPlay: iPhone connected",304},
+            {"CarPlay: identification and authentication",305},
+            {"CarPlay: securing the connection",306},
+            {"CarPlay: setting up the screen",307},
+            {"CarPlay: starting",308},
+            {"CarPlay: switching the iPhone to CarPlay mode",309},
+            {"CarPlay: the iPhone is checking the car",310},
+            {"CarPlay: waiting for the iPhone on USB",311},
+            {"CarPlay: waiting for the iPhone to connect",312},
+            {"CarPlay: waiting for the picture",313},
+            {"Tap Trust on the iPhone",314},
+            {"Wireless: connecting to the bridge board",315},
+            {"Wireless: iPhone joining the Wi-Fi",316},
+            {"Wireless: iPhone on Bluetooth",317},
+            {"Wireless: waiting for the bridge board",318},
+            {"Wireless: waiting for the iPhone over Bluetooth",319},
+        };
+        unsigned id=321;   // generic "connecting" fallback
+        for(unsigned i=0;i<sizeof(kStepText)/sizeof(kStepText[0]);++i)
+            if(!strcmp(step,kStepText[i].en)){id=kStepText[i].id;break;}
+        if(!strncmp(step,"Wireless: bridge board ready",28))id=320;
+        bmw::TextID ts(id);app->updateModel(kStepModel1,ts);
+        app->updateModel(kStepModel2,"");
+        (void)line1;(void)line2;
         if(shownStepping!=1){app->setProperty(kStatusLabel,kPropVisible,*no);app->setProperty(kStepLabel,kPropVisible,*yes);}
         shownStepping=1;
         plog(step,0);
@@ -1321,6 +1382,9 @@ public:
     // its own screen), checked 1 s later (RedirectCheck: the action event if our page is still not back).
     static bool redirectJump(Entry* e) {
         struct stat st;
+        // CN fix (user 2026-12-11): MENU / long BACK write kLeave before iDrive acts on them, but a leftover
+        // kRedirect still won the race here and yanked the page back. A deliberate driver leave wins.
+        if(access(kLeave,F_OK)==0)return false;
         if(g_pdcActive||stat(kRedirect,&st)!=0)return false;
         const long age=(long)time(0)-(long)st.st_mtime;
         if(age<0||age>3){unlink(kRedirect);return false;}
@@ -1805,12 +1869,18 @@ static void oeSegvGuard(int) { siglongjmp(g_oeJump,1); }
 static pthread_mutex_t g_oeMu=PTHREAD_MUTEX_INITIALIZER;
 
 struct OeMap { unsigned long long start,end; int x,w; };
-static int oeMaps(procfs_mapinfo* info,int cap,OeMap* out,int omax){
+// One procfs list for the three scans (they all run under g_oeMu), not a static 96 KB in each: 192 KB less of
+// HmiMain3D's RAM for good. Not mapped per call: the scans read every mapping in the list, and one freed after the
+// list was taken would fault. got is the process's whole count, which can be more than the list holds: only the
+// entries filled are read.
+static int oeMaps(OeMap* out,int omax){
+    static procfs_mapinfo info[2048];
     int as=open("/proc/self/as",O_RDONLY); if(as<0)return 0;
     int total=0; if(devctl(as,DCMD_PROC_MAPINFO,NULL,0,&total)!=EOK||total<=0){close(as);return 0;}
-    if(total>cap)total=cap; int got=0;
+    if(total>2048)total=2048; int got=0;
     if(devctl(as,DCMD_PROC_MAPINFO,info,total*sizeof(info[0]),&got)!=EOK){close(as);return 0;}
     close(as);
+    if(got>total)got=total;
     int n=0;
     for(int i=0;i<got&&n<omax;++i){
         if(info[i].vaddr>=0xc0000000ULL)continue;
@@ -2136,8 +2206,8 @@ static int oeResolve(){
        g_oeSelBase>=0&&g_oeSelProvOff>=0&&g_oeSvcBspOff>=0&&g_oeSvcProvOff>=0&&g_oeSvcCtxOff>=0&&g_oeCmdId>=0)
         return 1;
     const long long t0=now_ms();
-    static procfs_mapinfo info[2048]; static OeMap maps[1024];
-    const int n=oeMaps(info,2048,maps,1024); if(!n)return 0;
+    static OeMap maps[1024];
+    const int n=oeMaps(maps,1024); if(!n)return 0;
     char msg[240]; int ok=0;
     struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
     if(sigsetjmp(g_oeJump,1)==0){
@@ -2262,8 +2332,8 @@ static int oeReadHmiString(const OeMap* m,int n,unsigned long sObj,char* out,siz
 static void oeResolvePluginIdsLocked(){
     if(g_oeHoldHmiId&&g_oeTitleHandles[0])return;
     if(!g_oeBtnVt)return;
-    static procfs_mapinfo info[2048]; static OeMap maps[1024];
-    const int nmaps=oeMaps(info,2048,maps,1024); if(!nmaps)return;
+    static OeMap maps[1024];
+    const int nmaps=oeMaps(maps,1024); if(!nmaps)return;
     struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
     if(sigsetjmp(g_oeJump,1)==0){
         const unsigned int btnVt=(unsigned int)g_oeBtnVt;
@@ -2709,8 +2779,8 @@ static void oeTakeoverAttempt(){
     if(g_oeHooked&&(!g_oeAppMgrVt||g_oeAppMgrHooked)){ pthread_mutex_unlock(&g_oeMu); return; }
     const long long t0=now_ms();
     if(!oeResolve()){ pthread_mutex_unlock(&g_oeMu); return; }
-    static procfs_mapinfo info[2048]; static OeMap maps[1024];
-    const int nmaps=oeMaps(info,2048,maps,1024);
+    static OeMap maps[1024];
+    const int nmaps=oeMaps(maps,1024);
     if(!nmaps){ pthread_mutex_unlock(&g_oeMu); return; }
     char msg[240];
     struct sigaction sa,old; memset(&sa,0,sizeof sa); sa.sa_handler=oeSegvGuard; sigaction(SIGSEGV,&sa,&old);
@@ -2909,7 +2979,50 @@ static void oeRestoreVtables(){
     pthread_mutex_unlock(&g_oeMu);
 }
 
+// CN 2026-12-11: keep the ConnectedDrive app-entry label in sync with the phone kind. That entry is
+// statically bound to text id 1 while the multimedia row switches handles, and the menus render id 1's
+// content from in-memory utf16 copies, so on kind changes we scan our own address space and rewrite the
+// content in place. In the zip id 1 carries two trailing ideographic spaces so its copies can never be
+// confused with id 57's genuine connected text, which must stay untouched.
+static void oePatchTitleContent(int kind){
+    static int lastKind=-1;
+    static long long nextMs=0;
+    const long long now=now_ms();
+    const int want=(kind==1||kind==2)?1:0;
+    static int scansLeft=0;
+    if(want!=lastKind){scansLeft=10;nextMs=0;}
+    if(want==lastKind&&now<nextMs)return;
+    if(scansLeft>0)--scansLeft;
+    static const unsigned char disc[28]={0x43,0x00,0x61,0x00,0x72,0x00,0x50,0x00,0x6c,0x00,0x61,0x00,0x79,0x00,0x08,0xff,0x2a,0x67,0xde,0x8f,0xa5,0x63,0x09,0xff,0x00,0x30,0x00,0x30};
+    static const unsigned char conn[28]={0x43,0x00,0x61,0x00,0x72,0x00,0x50,0x00,0x6c,0x00,0x61,0x00,0x79,0x00,0x08,0xff,0xf2,0x5d,0xde,0x8f,0xa5,0x63,0x09,0xff,0x00,0x30,0x00,0x30};
+    const unsigned char* target=want?conn:disc;
+    const unsigned char* source=want?disc:conn;
+    int fd=open("/proc/self/as",O_RDWR);
+    if(fd<0)return;
+    int patched=0;
+    unsigned long long off=0;
+    unsigned char buf[65536];
+    while(off<0x80000000ULL){
+        ssize_t r=pread(fd,buf,sizeof buf,(off_t)off);
+        if(r<=0){off+=0x10000;continue;}
+        for(ssize_t i=0;i+28<=r;++i){
+            if(memcmp(buf+i,source,28)==0){
+                ssize_t w=pwrite(fd,target,28,(off_t)(off+i));
+                if(w==28)++patched;
+            }
+        }
+        if(r==65536&&r>64)off+=(unsigned long long)(r-64); else off+=(unsigned long long)r;
+    }
+    close(fd);
+    char msg[96];
+    snprintf(msg,sizeof msg,"oe title content: kind=%d patched %d copie(s) (%lld ms)",want,patched,now_ms()-now);
+    plog(msg,0);
+    lastKind=want;
+    nextMs=scansLeft>0?now_ms()+30000:now_ms()+86400000LL;
+}
+
 static void oeSyncRowLabel(int kind){
+    oePatchTitleContent(kind);
     const int k=(kind==1||kind==2)?kind:0;
     const int want=g_oeTitleHandles[k]?k:0;
     if(!g_oeHooked||g_oeAppliedTitleKind<0||want==g_oeAppliedTitleKind||!g_oeTitleHandles[want])return;
@@ -2954,6 +3067,20 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     g_startTime=time(0);
     unlink(kHmiDown);
     slotFind();
+    bool serviceStarted=false;
+    g_slotProven=g_slot&&slotHas(g_slot,kSlotProven);   // looked at once; a proven slot: no check, no notice
+    // First boot of an unproven version: hold plugin load for 20 s (keeping BMW's splash screen up) while boot.sh
+    // and native_service start in the background, so MARKER HMIReady has already fired when iDrive appears and the
+    // stability notice comes up right away instead of ~25 s later. Proven versions never wait here.
+    if(g_slot&&!g_slotProven){
+        noticeSet("checking",mono_s()+140);
+        pthread_attr_t at; pthread_t th;
+        pthread_attr_init(&at); pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);
+        if(pthread_create(&th,&at,autostartThread,0)==0)serviceStarted=true;
+        pthread_attr_destroy(&at);
+        plog("unproven slot: holding splash 20 s for notice startup",20);
+        sleep(20);
+    }
     bmw::PluginApp* app=new bmw::PluginApp(d,bmw::BasicString<char>(name),p,c);
     entry.app=app;entry.stopping=false;entry.polling=false;entry.checker.e=&entry;entry.checker.pending=false;entry.verifier.e=&entry;entry.verifier.pending=false;
     entry.focusMask=entry.visibleMask=0;
@@ -3024,9 +3151,10 @@ bmw::IPluginApp* create(bmw::IDispatcher& d,const char* name,const bmw::Bundle& 
     {
         pthread_attr_t at; pthread_t th;
         pthread_attr_init(&at); pthread_attr_setdetachstate(&at,PTHREAD_CREATE_DETACHED);
-        pthread_create(&th,&at,autostartThread,0);
+        if(!serviceStarted)pthread_create(&th,&at,autostartThread,0);
         plog("loaded from slot",g_slot);
-        if(g_slot)pthread_create(&th,&at,provenThread,0);
+        if(g_slot&&!g_slotProven)pthread_create(&th,&at,provenThread,0);
+        else if(g_slot)plog("slot proven before, no mark",0);
         pthread_attr_destroy(&at);
     }
     return reinterpret_cast<bmw::IPluginApp*>(app);

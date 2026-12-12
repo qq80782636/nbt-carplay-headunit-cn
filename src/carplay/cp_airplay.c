@@ -1062,7 +1062,10 @@ static void pair_verify(struct session* s, const struct request* q, struct respo
         const unsigned char* ltpk;
         const int k = tlv_get(q->body, q->body_n, T_DATA, data, sizeof(data));
         nonce_label(nonce, "PV-Msg03");
-        if (k < 16 || aead_open(s->verify_key, nonce, 0, 0, data, (unsigned)k, sub)) {
+        /* data (300) holds more than sub (200), and mbedtls_chachapoly_auth_decrypt writes all k - 16 bytes before it
+         * checks the tag: a longer T_DATA ran past sub on the stack, before pairing is checked. A real M3 is about
+         * 120 bytes (T_ID, T_SIG, the tag). */
+        if (k < 16 || (unsigned)k - 16 > sizeof(sub) || aead_open(s->verify_key, nonce, 0, 0, data, (unsigned)k, sub)) {
             say("airplay: pair-verify M3 not authentic");
             tlv_error(a, 4);
             return;
