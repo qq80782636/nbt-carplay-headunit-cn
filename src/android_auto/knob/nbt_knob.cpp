@@ -3673,12 +3673,10 @@ void onTurn(nbt::most::Client& most, int dir) {
     }
     mediaKey(dir > 0 ? g_wheelDown : g_wheelUp, dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP");
 }
-void onPush(nbt::most::Client& most) {
-    if (g_menuMode) {   // the roller is the console knob's: confirm (key 23)
-        g_menuModeMs = nowMs();
-        mediaKey(23, "MENU-SELECT");
-        return;
-    }
+// CN 2026-12-13 (user): a double push of the roller (two short pushes within 400 ms) opens CarPlay's Now Playing
+// (key 65537, cp_input). The single push therefore waits 400 ms for a possible second one before it acts.
+long long g_pushPendingMs = -1;
+void doPush(nbt::most::Client& most) {
     if (g_cur.kind != kNone && g_cur.focus && !g_cur.act[g_cur.focus - 1].empty()) {
         const std::string a = g_cur.act[g_cur.focus - 1];
         extend();
@@ -3693,6 +3691,22 @@ void onPush(nbt::most::Client& most) {
     if (!wheelAllowed("WHEEL_PUSH")) return;
     if (trackList()) { mediaList(2); show(most, "push"); return; }
     mediaKey(g_wheelPush, "WHEEL_PUSH");
+}
+void onPush(nbt::most::Client& most) {
+    if (g_menuMode) {   // the roller is the console knob's: confirm (key 23)
+        g_menuModeMs = nowMs();
+        mediaKey(23, "MENU-SELECT");
+        return;
+    }
+    if (!carPlaySession()) { doPush(most); return; }   // the double push is a CarPlay key: no waiting without it
+    const long long now = nowMs();
+    if (g_pushPendingMs >= 0 && now - g_pushPendingMs < 400) {
+        g_pushPendingMs = -1;
+        mediaKey(65537, "NOW-PLAYING");
+        printf("[Wheel] double push: Now Playing\n");
+        return;
+    }
+    g_pushPendingMs = now;
 }
 void onLong(nbt::most::Client& most) {
     if (g_cur.kind == kRecents || g_cur.kind == kFavs) { phoneList(g_cur.kind == kRecents); show(most, "long push"); return; }
@@ -3810,6 +3824,11 @@ void step(nbt::most::Client& most) {
     if (g_menuMode && (!sessionRunning() || now - g_menuModeMs > 5000)) {
         g_menuMode = false;
         printf("[Wheel] menu mode released (%s)\n", sessionRunning() ? "5 s idle" : "session over");
+    }
+    // CN 2026-12-13: no second push within 400 ms - the single push acts now
+    if (g_pushPendingMs >= 0 && now - g_pushPendingMs >= 400) {
+        g_pushPendingMs = -1;
+        doPush(most);
     }
     if (g_cur.kind == kNone) return;
     if (!sessionRunning()) { close(most, "no session"); return; }
