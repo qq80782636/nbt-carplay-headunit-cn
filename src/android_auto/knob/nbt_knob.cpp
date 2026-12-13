@@ -3639,12 +3639,26 @@ void act(nbt::most::Client& most, const std::string& a) {
         show(most, "alternative position");
     }
 }
+// --- roller menu mode (CN 2026-12-13, user): a long roller push while CarPlay runs brings it to the front with its
+// home key and the roller becomes the console knob's: the turns scroll CarPlay's menus (rotary 65536 injection) and a
+// short push is the confirm key 23. 5 s without a turn or push releases the roller to the media keys again. The
+// steering wheel roller (unlike the dashboard volume knob, hard-wired to the amplifier) changes nothing in the car
+// while it is ours.
+bool g_menuMode = false;
+long long g_menuModeMs = 0;
+void menuModeRot(int dir) {
+    g_menuModeMs = nowMs();
+    char line[24];
+    const int n = snprintf(line, sizeof(line), "R 65536 %d\n", dir > 0 ? 1 : -1);
+    if (n > 0 && n < (int)sizeof(line)) { printf("[Wheel->AA] MENU-MODE %s", line); forward(line, (size_t)n); }
+}
 // dir +1 a step down (0x7e: the focus one row down), -1 up. In a list (the track list too, user 2026-12-03) it moves
 // the focus. With none open (or "Call ended"): the track list with the focus on the arrow of that direction (up:
 // next, the top row; down: previous, the bottom one), no skip (user 2026-12-04: a turn is a glance at the title; a
 // push on the arrow skips). CarPlay and Android Auto alike (user 2026-12-04); an Android Auto phone that has sent no
 // title yet: the skip at once, as before (trackList).
 void onTurn(nbt::most::Client& most, int dir) {
+    if (g_menuMode) { menuModeRot(dir); return; }
     if (g_cur.kind != kNone && g_cur.kind != kEnded) {
         if (moveFocus(dir)) position(most);
         extend();
@@ -3660,6 +3674,11 @@ void onTurn(nbt::most::Client& most, int dir) {
     mediaKey(dir > 0 ? g_wheelDown : g_wheelUp, dir > 0 ? "WHEEL_DOWN" : "WHEEL_UP");
 }
 void onPush(nbt::most::Client& most) {
+    if (g_menuMode) {   // the roller is the console knob's: confirm (key 23)
+        g_menuModeMs = nowMs();
+        mediaKey(23, "MENU-SELECT");
+        return;
+    }
     if (g_cur.kind != kNone && g_cur.focus && !g_cur.act[g_cur.focus - 1].empty()) {
         const std::string a = g_cur.act[g_cur.focus - 1];
         extend();
@@ -3680,6 +3699,17 @@ void onLong(nbt::most::Client& most) {
     if (g_cur.kind == kRing || g_cur.kind == kDial) return;
     if (g_cur.kind == kMenu) { close(most, "long push"); return; }
     if (!sessionRunning()) return;
+    // CN 2026-12-13 (user): with CarPlay the long push enters its home and the roller menu mode instead of the
+    // cluster's overlay menu (still there without CarPlay / for Android Auto)
+    if (carPlaySession()) {
+        if (FILE* f = fopen("/fs/ram3/nbt-aa-show", "w")) fclose(f);   // to the front if hidden
+        wheelKeyLine(3, 1, "MENU-HOME");
+        wheelKeyLine(3, 0, "MENU-HOME");
+        g_menuMode = true;
+        g_menuModeMs = nowMs();
+        printf("[Wheel] long push: CarPlay home, roller menu mode (5 s idle releases)\n");
+        return;
+    }
     menuList(1);
     show(most, "long push");
 }
@@ -3775,6 +3805,11 @@ void step(nbt::most::Client& most) {
         else if (q[i].ev == kPush) onPush(most);
         else if (q[i].ev == kLong) onLong(most);
         else if (q[i].ev == kPhone && phoneMode) onPhone(most);
+    }
+    // CN 2026-12-13: the roller menu mode times out after 5 s without a turn or push, or with the session
+    if (g_menuMode && (!sessionRunning() || now - g_menuModeMs > 5000)) {
+        g_menuMode = false;
+        printf("[Wheel] menu mode released (%s)\n", sessionRunning() ? "5 s idle" : "session over");
     }
     if (g_cur.kind == kNone) return;
     if (!sessionRunning()) { close(most, "no session"); return; }
