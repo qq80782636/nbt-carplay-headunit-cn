@@ -3702,8 +3702,11 @@ void onPush(nbt::most::Client& most) {
     const long long now = nowMs();
     if (g_pushPendingMs >= 0 && now - g_pushPendingMs < 400) {
         g_pushPendingMs = -1;
-        mediaKey(65537, "NOW-PLAYING");
-        printf("[Wheel] double push: Now Playing\n");
+        // CN 2026-12-13 (user): the double push alternates Now Playing (65537) and the navigation app (65538)
+        static int npToggle = 0;
+        npToggle = !npToggle;
+        mediaKey(npToggle ? 65537 : 65538, npToggle ? "NOW-PLAYING" : "NAV-APP");
+        printf("[Wheel] double push: %s\n", npToggle ? "Now Playing" : "navigation");
         return;
     }
     g_pushPendingMs = now;
