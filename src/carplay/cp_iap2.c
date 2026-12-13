@@ -956,6 +956,19 @@ static void on_message(struct link* l, unsigned id, const unsigned char* p, unsi
     case 0x5202:
         manoeuvre(p, n);
         break;
+    case 0xae01: {   /* the iPhone's power update, logged when it changes: some iPhones leave USB 0.1 s after our ae03
+                      * (1000 mA, charging) and whether the charging has a part in that is not known (JayJay #157) */
+        static unsigned char last[64];
+        static unsigned last_n = ~0u;
+        const unsigned k = n < sizeof(last) ? n : sizeof(last);
+        if (k != last_n || memcmp(p, last, k)) {
+            say("%s: <- ae01 power update", l->name);
+            hexdump("power", p, k);
+            memcpy(last, p, k);
+            last_n = k;
+        }
+        break;
+    }
     case 0x5204:
         lane_guidance(p, n);
         break;
