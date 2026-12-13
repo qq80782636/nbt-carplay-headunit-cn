@@ -117,6 +117,16 @@ int main() {
         snprintf(what, sizeof(what), "%s roundabout, back: left of the way in (counter-clockwise), right (clockwise)", names[si]);
         check(what, ccw.back().p[ccw.back().p.size() / 2].x < 0 && cwS.back().p[cwS.back().p.size() / 2].x > 0);
     }
+    // the distance bar: a countdown over the last 300 m, full at 300 and empty at the maneuver, no bar further out
+    check("bar: none beyond 300 m", carrow::barValue(301) < 0 && carrow::barValue(1000) < 0 && carrow::barValue(999999999999LL) < 0);
+    check("bar: none without a distance", carrow::barValue(-1) < 0);
+    check("bar: full at 300 m", carrow::barValue(300) == 255);
+    check("bar: half at 150 m", carrow::barValue(150) == 127);
+    check("bar: empty at the maneuver", carrow::barValue(0) == 0);
+    for (int d = 1; d <= 300; ++d) {
+        snprintf(what, sizeof(what), "bar at %d m: 0..255 and never less than one metre closer", d);
+        check(what, carrow::barValue(d) >= carrow::barValue(d - 1) && carrow::barValue(d) <= 255 && carrow::barValue(d) >= 0);
+    }
     printf("%d/%d checks passed\n", g_n - g_fail, g_n);
     return g_fail ? 1 : 0;
 }

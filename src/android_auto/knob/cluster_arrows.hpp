@@ -224,4 +224,14 @@ inline std::vector<Poly> maneuver(int type, bool hasAngle, long long angle, cons
     return place(shapes(type, hasAngle, angle, exits, s), s);
 }
 
+// The distance bar next to the arrow (PotentiometerSetValue, 0..255): a countdown to the maneuver. It appears full
+// kBarFrom metres before it and is empty there; further out there is no bar (-1), the number alone says how far.
+// Until 2026-12-14 it ran over the last kilometre: a fifth full at 200 m and all but empty for the whole approach,
+// which told the driver nothing (owner).
+const int kBarFrom = 300;
+inline int barValue(long long distM) {
+    if (distM < 0 || distM > kBarFrom) return -1;
+    return (int)(distM * 255 / kBarFrom);
+}
+
 }  // namespace carrow

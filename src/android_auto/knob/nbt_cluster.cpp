@@ -66,7 +66,6 @@ bool g_xf = false;                                   // polyline(): map the 6WA 
 volatile int g_probeFktDone = 0, g_probeFktHasC01 = 0, g_probeC04 = -1, g_probeC04Op = -1;
 volatile long long g_probeC04T = -1;                 // when the C04 answer came (ms), for the log
 uint8_t g_probeFktRaw[64]; size_t g_probeFktLen = 0;   // the FktIDs answer as it came, for the log
-const int kNear = 1000;                              // metres: the maneuver arrow only from here on
 const uint8_t kColour = 0x02;                        // white in the palette test
 const uint8_t kLaneGrey = 0x0e;                      // grey in the palette test (lanes not to take)
 const uint8_t kLaneLine = 0x03;                      // lane outlines
@@ -822,9 +821,9 @@ int main(int argc, char** argv) {
                 if (street != shownStreet) { streetText(kStreet, street); shownStreet = street; }
                 if (dist != shownDist) { text(kDist, dist); shownDist = dist; }
                 if (unit != shownUnit) { text(kUnit, unit); shownUnit = unit; }
-                // distance bar only from 1 km on (user 2026-11-10), empty at the maneuver
-                if (n.dist >= 0 && n.dist < kNear) {
-                    const int v = (int)(n.dist * 255 / kNear);
+                // distance bar: a countdown over the last 300 m (carrow::barValue), no bar further out
+                const int v = carrow::barValue(n.dist);
+                if (v >= 0) {
                     if (lastBar < 0 || abs(v - lastBar) >= 4) { bar(v); lastBar = v; }
                     if (!barShown) { visible(kBar, true); barShown = true; }
                 } else if (barShown) { visible(kBar, false); barShown = false; lastBar = -1; }
