@@ -434,6 +434,20 @@ void mediaLongIfNeeded() {
     printf("[Knob] MEDIA long: home key\n");
 }
 
+// CN (user 2026-12-14): MENU held 1 s toggles a temporary CarPlay disconnect (the head unit keeps running):
+// the first hold slays the session, the next one restarts the service; the phone drops and re-pairs by itself.
+long long g_menuDownMs = 0;
+bool g_menuLongDone = false;
+// CN (user 2026-12-14): MENU long press = one-key CarPlay disconnect / reconnect.
+void menuLongIfNeeded() {
+    if (!g_menuDownMs || g_menuLongDone) return;
+    if (nowMs() - g_menuDownMs < 5000) return;   // CN (user 2026-12-14): MENU held 5 s restarts the service
+    g_menuLongDone = true;
+    g_menuDownMs = 0;
+    printf("[Knob] MENU long (5 s): restarting the CarPlay service\n");
+    system("sh /fs/ram3/nbt-aa-slot/restart.sh >/dev/null 2>&1 &");
+}
+
 void telLongIfNeeded() {
     if (!g_telDownAtMs || g_telLongDone) return;
     if (nowMs() - g_telDownAtMs < g_pushLongMs) return;
@@ -1901,6 +1915,13 @@ void onVoiceButton(const nbt::most::View& m) {
     if ((v != 0 && v != 3) || !g_voiceHeld) return; // 2 ignored; a release copy after the first one
     g_voiceHeld = false;
     if (v == 3 || t - g_voiceDownMs >= 750) return; // cancelled, or a long press (the Assistant)
+    // CN (user 2026-12-14): the short press is Siri while a session runs, not BMW voice control
+    if (sessionRunning()) {
+        printf("[Voice] short press: Siri (CN)\n");
+        wheelKeyLine(84, 1, "VOICE_SIRI");
+        wheelKeyLine(84, 0, "VOICE_SIRI");
+        return;
+    }
     const int st = mediaState();
     pthread_mutex_lock(&g_voiceMx);
     if (g_voicePaused || !sessionRunning() || g_lastSource != (int)g_auxSource || st != 2) {
@@ -2297,7 +2318,7 @@ void onSource(const nbt::most::View& m, void*) {
         nowMs() - g_ourSourceRequestMs > 3000 && sessionRunning() &&
         access("/fs/ram3/nbt-aa-hidden", F_OK) != 0 &&
         access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/leave-on-switch-off", F_OK) != 0) {
-        g_leaveArmMs = 0;  // CN v18: leave-on-switch removed (never reliable), MODE back to valinet behaviour
+        g_leaveArmMs = nowMs();  // CN v49 (user 2026-12-14): MODE away from CarPlay leaves its page again
         printf("[Source] driver switched to %02X: leaving the CarPlay page (BACK, armed)\n", s);
     }
     if (g_mediaKeyAtMs == -1 && s == g_mmFb) {   // CN v28: collection confirmed -> BACK out of its player in 0.1 s
@@ -3215,6 +3236,10 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         pthread_mutex_lock(&g_backMx);
         g_menuHeld = false;
         pthread_mutex_unlock(&g_backMx);
+        g_menuDownMs = 0;
+    }
+    if (!ev.keycode && ev.kind == 1 && ev.down && !ev.cancel && !strcmp(ev.what, "MENU") && !ownKey(ev)) {   // CN: long-press watch (not our own re-sent MENU, car 2026-12-14)
+        g_menuDownMs = nowMs(); g_menuLongDone = false;
     }
     // our own hard key (sendHmiKey: MENU for iDrive's call screens, the driver's MENU sent again) comes back here too:
     // not the driver's, so no leave (car 2026-12-01: the plugin took it for "the driver chose iDrive" and dropped its
@@ -4169,7 +4194,7 @@ int main(int argc, char** argv) {
         if (!trace) resumeBackIfNeeded(most);
         if (!trace) oemIfNeeded(most);
         if (!trace) tuiKeysIfNeeded(most);
-        if (!trace) { wheelLongIfNeeded(); mediaLongIfNeeded(); telLongIfNeeded(); sourceGuardIfNeeded(most); leaveOnSwitchIfNeeded(); resumeArmIfNeeded(most); mmMenuIfNeeded(most); sourceFallIfNeeded(most); tripIfNeeded(most); kl::step(most); }
+        if (!trace) { wheelLongIfNeeded(); mediaLongIfNeeded(); telLongIfNeeded(); menuLongIfNeeded(); sourceGuardIfNeeded(most); leaveOnSwitchIfNeeded(); resumeArmIfNeeded(most); mmMenuIfNeeded(most); sourceFallIfNeeded(most); tripIfNeeded(most); kl::step(most); }
         if (!trace) promptRouteIfNeeded(most);
         if (!trace) btAudioIfNeeded(most);
         if (!trace && g_btAudio) btEnsureIfNeeded(most);

@@ -244,7 +244,7 @@ T = {
     'reboot': ('Head Unit neu starten',
         '重启 NBT'),
     'intro': ('Laptop per Ethernet (ENET) mit dem Auto verbinden, Zuendung an, IP und root-Passwort eingeben.',
-        '【重要】装过旧版本的：先点「卸载」，重启 NBT 之后再安装！\n使用步骤：① 点火开关打开、车机完全启动 ② ENET 线直连笔记本和车机（不要过路由器） ③ IP、密码已预填并锁定，无需改动 ④ 点「安装 / 更新」等文件写完 ⑤ 点「重启 NBT」，之后在多媒体或互联驾驶菜单进入 CarPlay。前提：车机已 root 解锁 SSH（没解锁的先看仓库完整教程）。开源主页：github.com/qq80782636/nbt-carplay-headunit-cn\n【注意】① 装过旧版本必须先点「卸载」→ 重启 NBT → 再点「安装 / 更新」，顺序不能反！② 刷机后要关闭蓝牙使用！③ 不要改高级设置（已按最优配置封装，改动会导致快捷键等功能失效）！④ 刷完没声音的：在高级设置里把「音源」切成 F6（兼容模式），重启即恢复出声！\n【本版修复】基于 valinet 12.14.48 最新版深度汉化优化：① 修复通话中途对方声音消失 ② 修复偶发短启动后 CarPlay 入口丢失（proven 机制，老用户最大的痛点）③ 修复配对偶发卡死（栈溢出）④ 修复 iPhone 重连偶发失败 ⑤ 仪表中文路名原生支持（不再乱码）⑥ 中文定制：步数汉化、已连接/未连接动态标签、音量弹窗中文、MODE 暂停续播、断开自动切音乐收藏、方向盘快捷键。\n【12.13.43 新增】① 服务异常死掉不再卡死到重启（死锁自动清理）② 0dB 下音乐 bit-perfect 无损传输，音质再提升 ③ 高级设置可直接选 F3/F6 音源 ④ 收音机面板切歌键直接切手机歌 ⑤ 来电铃声挂断后才接通音频（修通话杂音）⑥ 倒车影像/泊车显示卡住修复 ⑦ 滚轮手势：长按进 CarPlay 主菜单接管滚动、轻按确认、3 秒释放，双击轮流切换播放中/导航 ⑧ 冷启动/断线回连自动弹出连接进度页，步数全程可视化（开机画面保护仍在，视频到安全时间才显示）。\n【12.14.48 新增】① 离开CarPlay再返回不再闪一下底层页面 ② 仪表导航距离条最后300米实时倒计时缩短。'),
+        '基于 valinet nbt-aacp v2026.12.14.48 深度汉化优化 · 布拉格出品\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n【刷机步骤】\n  ① 点火开关打开，车机完全启动；ENET线直连笔记本与车机（勿过路由器）\n  ② 装过旧版的：先点「卸载」→ 重启NBT → 再点「安装 / 更新」；首次安装直接点「安装 / 更新」\n  ③ 装完必须重启才生效：点「重启NBT」；提示找不到网关或点了没反应，用「备用重启（直连车机）」\n  ④ 重启后在 多媒体 / 互联驾驶 菜单进入 CarPlay\n【没有声音】高级设置里把「音源」F3 ↔ F6 切换一次，重启生效（哈曼卡顿音响建议 F3 八声道）\n【方向盘滚轮快捷键】\n  · 上下滚动 = 切歌\u3000\u3000单击 = 播放 / 暂停\n  · 长按 = 打开 CarPlay 主菜单并接管菜单：滚动翻页、轻按确认，3秒无操作自动退出\n  · 双击 = 「播放中」与「导航」界面轮流切换\n\n  · 中控MENU长按5秒 = 重启CarPlay服务（救断开/卡顿）【开源主页】github.com/qq80782636/nbt-carplay-headunit-cn'),
     'confirm_uninstall': ('Android Auto wirklich vom NBT entfernen?',
         '确定要从 NBT 上卸载吗？'),
     'confirm_reboot': ('Head Unit wirklich neu starten?',
@@ -913,8 +913,19 @@ def run_gui(args):
 
     root = tk.Tk()
     root.title(APP_NAME)
-    root.minsize(640, 460)
+    root.minsize(940, 520)
     tk.Label(root, text='布拉格基于valinet的12.14深度优化版  v2026.12.14.48', font=('Segoe UI', 13, 'bold'), pady=8).pack(fill='x')
+    side = ttk.Frame(root, padding=(4, 12, 12, 12))
+    side.pack(fill='y', side='right')
+    try:
+        qrimg = tk.PhotoImage(file=os.path.join(getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__))), 'dyqr.png'))
+        qrlbl = ttk.Label(side, image=qrimg)
+        qrlbl.image = qrimg
+        qrlbl.pack()
+    except Exception:
+        pass
+    ttk.Label(side, text='请关注我的抖音号kk80782636\n加入抖音群定期免费更新版本\n更有成熟的无线CarPlay方案免费开源',
+              font=('Segoe UI', 10), justify='center', wraplength=280).pack(pady=(8, 0))
     frame = ttk.Frame(root, padding=12)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text=tr('intro'), wraplength=600).grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 10))
@@ -926,9 +937,9 @@ def run_gui(args):
         ttk.Entry(frame, textvariable=var, show=show, width=32).grid(row=row, column=1, sticky='w', pady=2)
         fields[key] = var
     # the slot to install into (2026-12-06): by default the one not running
-    slot_choices = [tr('slot_auto'), 'A', 'B']
+    slot_choices = ['A']
     ttk.Label(frame, text=tr('slot')).grid(row=5, column=0, sticky='w', pady=2)
-    fields['slot'] = tk.StringVar(value={'a': 'A', 'b': 'B'}.get(args.slot or '', slot_choices[0]))
+    fields['slot'] = tk.StringVar(value='A')
     ttk.Combobox(frame, textvariable=fields['slot'], values=slot_choices, state='readonly',
                  width=30).grid(row=5, column=1, sticky='w', pady=2)
     buttons = ttk.Frame(frame)

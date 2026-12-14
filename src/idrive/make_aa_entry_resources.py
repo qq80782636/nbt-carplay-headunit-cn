@@ -272,6 +272,41 @@ with zipfile.ZipFile(output / 'NbtAndroidAuto_ALL_Texts.zip', 'w', zipfile.ZIP_D
         texts = GERMAN if language == 'de' else ENGLISH
         body = '100000=' + language + '\n' + ''.join('%d=%s\n' % (k, v) for k, v in sorted(texts.items()))
         archive.writestr(language + '.txt', body)
+# CN (user 2026-12-13/14): the Chinese overlay, kept per language in src/idrive/cn-texts/, merges into every
+# build per id - upstream's new ids survive, the overlay's translations win (car 2026-12-14: a payload without
+# it left the car on the stale December 13 import, the About page never updated).
+overlay_dir = Path(__file__).with_name('cn-texts')
+if overlay_dir.is_dir():
+    def parse(body):
+        rows = {}
+        head = ''
+        for ln in body.splitlines():
+            if '=' not in ln:
+                continue
+            k, v = ln.split('=', 1)
+            if k == '100000':
+                head = ln
+            else:
+                rows[k] = v
+        return head, rows
+    src_zip = output / 'NbtAndroidAuto_ALL_Texts.zip'
+    with zipfile.ZipFile(src_zip) as archive:
+        base = {n: archive.read(n).decode('utf-8') for n in archive.namelist()}
+    merged = {}
+    for name, body in base.items():
+        head, rows = parse(body)
+        ov = overlay_dir / name
+        if ov.exists():
+            _, orows = parse(ov.read_text(encoding='utf-8'))
+            rows.update(orows)
+        nl = chr(10)
+        merged[name] = (head or '100000=' + name[:-4]) + nl + ''.join('%s=%s' % (int(k), v) + nl for k, v in sorted(rows.items(), key=lambda kv: int(kv[0])))
+    zhov = overlay_dir / 'zh.txt'
+    if zhov.exists():
+        merged['zh.txt'] = zhov.read_text(encoding='utf-8')
+    with zipfile.ZipFile(src_zip, 'w', zipfile.ZIP_DEFLATED) as archive:
+        for name, body in merged.items():
+            archive.writestr(name, body)
 with zipfile.ZipFile(output / 'NbtAndroidAuto_ALL_Images.zip', 'w'):
     pass
 print('Local package resources created:', output)

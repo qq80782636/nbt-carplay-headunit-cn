@@ -145,6 +145,13 @@ def main():
     if icon.is_file():
         files = list(files) + [(icon, 'rt/carplay.oem-icon.png', RT + '/carplay.oem-icon.png', '644')]
         print('including', icon, "(CarPlay's car icon)")
+    # CN (user 2026-12-14): the forward-keys checkboxes on by default - the empty flag files in RT tick them
+    import tempfile as _tf, os as _os
+    for flag in ('media-to-phone', 'tel-to-carplay', 'nav-to-phone'):
+        fp = REPO / 'installer' / 'flags' / flag
+        fp.parent.mkdir(exist_ok=True)
+        fp.write_bytes(b'')
+        files = list(files) + [(fp, 'rt/' + flag, RT + '/' + flag, '644')]
     shim = args.built.resolve() / 'programs' / 'libnbt_a2i_shim.so' if args.built else None
     if shim and shim.is_file():
         files = list(files) + [(shim, 'slot/libnbt_a2i_shim.so', SLOT + '/libnbt_a2i_shim.so', '755')]
