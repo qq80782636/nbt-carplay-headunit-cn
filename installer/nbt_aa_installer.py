@@ -42,7 +42,7 @@ try:
 except ImportError:  # shown nicely by the GUI / CLI below
     paramiko = None
 
-APP_NAME = '布拉格基于valinet的12.12深度优化版 安装器 v2026.12.13'
+APP_NAME = '布拉格基于valinet的12.13深度优化版 安装器 v2026.12.14'
 DEFAULT_HOST = '169.254.199.99'
 RT_DIR = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto'
@@ -621,7 +621,7 @@ def run_gui(args):
     root = tk.Tk()
     root.title(APP_NAME)
     root.minsize(640, 460)
-    tk.Label(root, text='布拉格基于valinet的12.12深度优化版  v2026.12.13', font=('Segoe UI', 13, 'bold'), pady=8).pack(fill='x')
+    tk.Label(root, text='布拉格基于valinet的12.13深度优化版  v2026.12.14', font=('Segoe UI', 13, 'bold'), pady=8).pack(fill='x')
     frame = ttk.Frame(root, padding=12)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text=tr('intro'), wraplength=600).grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 10))
