@@ -118,7 +118,8 @@
 // knob.log: every line begins with the time since the head unit started (log_stamp.hpp). Off for --trace (those lines
 // carry their own time) and for --probe.
 #include "log_stamp.hpp"
-
+#include "call_after_ring.hpp"
+#include "panel_keys.hpp"
 #define printf stamped
 
 namespace {
@@ -1523,9 +1524,10 @@ struct TelFocus {
     volatile bool ours;                 // its connection counts as ours (see above)
     volatile bool inTable;              // MOST thread: its connection is in 100E's table
     volatile int startAudio, setAudible, stopAudio, error;   // DSI thread: infos for this pair since the request
+    long long releasedMs, goneMs;       // its last ReleaseFocus; when its connection left the table after that
 };
-TelFocus g_telRing = { "ring", 0x80, 0x01, 0, 0, 0, false, false, 0, 0, 0, 0 };
-TelFocus g_telCall = { "call", 0x15, 0x01, 0, 0, 0, false, false, 0, 0, 0, 0 };
+TelFocus g_telRing = { "ring", 0x80, 0x01, 0, 0, 0, false, false, 0, 0, 0, 0, 0, 0 };
+TelFocus g_telCall = { "call", 0x15, 0x01, 0, 0, 0, false, false, 0, 0, 0, 0, 0, 0 };
 
 uint32_t le32(const uint8_t* p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
@@ -1648,6 +1650,7 @@ void telHave(const char* line) {
 bool telFocusUp(TelFocus& f) {
     f.regId = ++g_amRegNext;
     f.startAudio = f.setAudible = f.stopAudio = f.error = 0;
+    f.goneMs = 0;
     pthread_mutex_lock(&g_amMx);
     bool ok = g_am.attached();
     for (uint32_t k = 0; ok && k < 8; ++k) {
@@ -1677,7 +1680,7 @@ void telFocusDown(TelFocus& f, const char* why) {
     printf("[Tel] %s down (%s)\n", f.name, why);
     amSend(3, f, false, "ReleaseFocus");
     f.step = 4;
-    f.at = nowMs();
+    f.at = f.releasedMs = nowMs();
 }
 
 // main thread: one focus's progress; returns 1 when it came up now, -1 when it failed now, 0 otherwise
@@ -1693,7 +1696,7 @@ int telFocusStep(TelFocus& f) {
         return 0;
     }
     if (f.step == 0) {
-        if (f.ours && !f.inTable) f.ours = false;   // our connection has left the table
+        if (f.ours && !f.inTable) { f.ours = false; f.goneMs = now; }   // our connection has left the table
         return 0;
     }
     if (f.error) { telFocusDown(f, "ErrorAudio"); return -1; }
@@ -1800,7 +1803,20 @@ void telIfNeeded() {
     }
     if (wantScenario) {
         const long long now = nowMs();
-        if (!g_nadHeld && !g_telFailed && g_telRing.step == 0) {   // the ring's focus is gone first
+        // after a ring: its focus released and its connection 093 out of the car's table first, or natp's call path
+        // stays silent for the whole call (call_after_ring.hpp)
+        const bool ringGone = callring::mayStart(g_telRing.step, g_telRing.ours, g_telRing.releasedMs,
+                                                 g_telRing.goneMs, now);
+        static bool ringWaitSaid = false;
+        if (!g_nadHeld && !g_telFailed && g_telRing.step == 0 && !ringGone && !ringWaitSaid) {
+            ringWaitSaid = true;
+            printf("[Tel] call: the ring's connection 093 is still in the table: natp's call path waits for it\n");
+        }
+        if (!g_nadHeld && !g_telFailed && ringGone) {
+            if (ringWaitSaid)
+                printf("[Tel] call: natp's call path asked %lld ms after the ring's release (%s)\n",
+                       now - g_telRing.releasedMs, g_telRing.ours ? "093 still in the table: given up" : "093 gone");
+            ringWaitSaid = false;
             g_nadHeld = true;            // kTelHeld before the request
             telHeldWrite();
             if (!hfSendScenario(3, kNadScenario, true, "the call path")) {
@@ -2655,8 +2671,45 @@ void onWheelVolume(const nbt::most::View& m) {
         g_volKeyAt = now;
     }
 }
+// The radio panel's other keys (2026-12-13, discussion 40: its next / previous buttons do nothing with CarPlay): which
+// 15/0C function they send is not known yet, so every other function is logged with its bytes, the first 20 messages
+// of each (C02 is the favourite keypad, above).
+void logPanelKey(const nbt::most::View& m) {
+    static unsigned fkts[16], counts[16];
+    static int n = 0;
+    int i = 0;
+    while (i < n && fkts[i] != m.fkt) ++i;
+    if (i == n) {
+        if (n == 16) return;
+        fkts[n] = m.fkt;
+        counts[n++] = 0;
+    }
+    if (++counts[i] > 20) return;
+    char hex[3 * 16 + 1] = "";
+    for (size_t k = 0; k < m.len && k < 16; ++k) snprintf(hex + 3 * k, 4, " %02X", m.data[k]);
+    printf("[Panel] 15/0C fkt %03X, %u bytes:%s\n", (unsigned)m.fkt, (unsigned)m.len, hex);
+}
+// The radio panel's skip buttons (15/0C C07: 02 next, 01 previous, 00 released; discussion 48) skip the phone's track
+// while its music plays on our source (panel_keys.hpp)
+namespace kl { bool callNow(); }   // the iPhone has a call (the cluster lists, below)
+void panelSkip(const nbt::most::View& m) {
+    static int last = 0;
+    const int dir = panel::skip(m.data, m.len, last);
+    if (!dir) return;
+    const char* const what = dir > 0 ? "PANEL_NEXT" : "PANEL_PREVIOUS";
+    if (!panel::toPhone(sessionRunning(), g_lastSource, g_auxSource, kl::callNow())) {
+        printf("[Panel] %s: left to iDrive (session %d, source %02X, call %d)\n", what, sessionRunning() ? 1 : 0,
+               g_lastSource < 0 ? 0xFF : g_lastSource, kl::callNow() ? 1 : 0);
+        return;
+    }
+    const unsigned key = dir > 0 ? 87 : 88;   // KEYCODE_MEDIA_NEXT / _PREVIOUS
+    wheelKeyLine(key, 1, what);
+    wheelKeyLine(key, 0, what);
+}
 // Dashboard volume knob (15/0C C01: 02 01 right, 01 01 left, 00 00 released) and mute button (15/0C C04: 01 pressed)
 void onVolKnob(const nbt::most::View& m, void*) {
+    if (m.fkt != 0xC01 && m.fkt != 0xC04) logPanelKey(m);
+    if (m.fkt == panel::kFkt) { panelSkip(m); return; }
     if (m.len < 1) return;
     const long long now = nowMs();
     if (m.fkt == 0xC04) {
@@ -3724,7 +3777,7 @@ void onLong(nbt::most::Client& most) {
         wheelKeyLine(3, 0, "MENU-HOME");
         g_menuMode = true;
         g_menuModeMs = nowMs();
-        printf("[Wheel] long push: CarPlay home, roller menu mode (5 s idle releases)\n");
+        printf("[Wheel] long push: CarPlay home, roller menu mode (3 s idle releases)\n");
         return;
     }
     menuList(1);
@@ -3824,9 +3877,9 @@ void step(nbt::most::Client& most) {
         else if (q[i].ev == kPhone && phoneMode) onPhone(most);
     }
     // CN 2026-12-13: the roller menu mode times out after 5 s without a turn or push, or with the session
-    if (g_menuMode && (!sessionRunning() || now - g_menuModeMs > 5000)) {
+    if (g_menuMode && (!sessionRunning() || now - g_menuModeMs > 3000)) {
         g_menuMode = false;
-        printf("[Wheel] menu mode released (%s)\n", sessionRunning() ? "5 s idle" : "session over");
+        printf("[Wheel] menu mode released (%s)\n", sessionRunning() ? "3 s idle" : "session over");
     }
     // CN 2026-12-13: no second push within 400 ms - the single push acts now
     if (g_pushPendingMs >= 0 && now - g_pushPendingMs >= 400) {

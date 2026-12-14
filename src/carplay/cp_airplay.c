@@ -505,6 +505,7 @@ static void format(struct bp* list, int type, const char* audio_type, unsigned l
 #define F_NAVIGATION 0xcc00ULL
 #define F_PHONE 0x54ULL
 #define F_MEDIA 0x8800ULL
+#define F_MEDIA_44K 0x800ULL   /* media 44.1 kHz stereo only: see media_formats() */
 #define F_MIC 0x14ULL
 #define F_8K_MONO 0x04ULL    /* the CarPlay-only call mode: telephony at the NAD links' rate (cp_tel.c) */
 #define F_16K_MONO 0x10ULL
@@ -529,6 +530,18 @@ static void format(struct bp* list, int type, const char* audio_type, unsigned l
  * (oem_icon_car: the NBT's iPod logo, read from the head unit at each start; no picture is shipped); a plain round
  * one drawn here. Not car-tested. */
 #define OEM_DIR "/var/opt/hmi/data/rw/NbtAndroidAutoRT/"
+
+/* Wired media formats (2026-12-13). The main output on input_multich_0 (f3) plays 16-bit 44.1 kHz, and with both rates
+ * offered the iPhone sent music at 44.1 kHz mostly, but at times at 48 kHz (a user's log, 2026-12-12: media switched
+ * to 48000 Hz in the middle of a drive), which then had to be converted. With 44.1 kHz only, the iPhone's music reaches
+ * the amplifier bit for bit (cp_audio.c). Another media output (stereo, 48 kHz): both rates, as before. The package
+ * file carplay.media-48k offers both again. Not car-tested. */
+static unsigned long long media_formats(void)
+{
+    if (!g_opt.media_out || !strstr(g_opt.media_out, "multich") || access(OEM_DIR "carplay.media-48k", F_OK) == 0)
+        return F_MEDIA;
+    return F_MEDIA_44K;
+}
 static unsigned png_crc(const unsigned char* p, unsigned n, unsigned c)
 {
     static unsigned t[256];
@@ -836,7 +849,9 @@ static struct bp* info_plist(void)
         format(list, 101, "compatibility", navigation, 0);
         format(list, 100, "default", assistant, mic);
         format(list, 100, "alert", navigation, 0);
-        format(list, 100, "media", F_MEDIA, 0);
+        format(list, 100, "media", media_formats(), 0);
+        say("airplay: /info media LPCM %s", media_formats() == F_MEDIA_44K ? "44.1 kHz only (bit for bit to the car)" :
+            "44.1 / 48 kHz");
         format(list, 100, "telephony", phone, phone_mic);
         format(list, 100, "speechRecognition", assistant, mic);
         format(list, 101, "default", navigation, 0);
@@ -938,7 +953,7 @@ static void pair_setup(struct session* s, const struct request* q, struct respon
         }
         s->srp_ready = 1;
         say("airplay: pair-setup M1 -> M2 (SRP in %lld ms)", ms_now() - t0);
-        cp_step(STEP_AIRPLAY_PAIR, "CarPlay: AirPlay pairing");
+        cp_step(STEP_AIRPLAY_PAIR, g_opt.wireless ? "CarPlay: AirPlay pairing" : "CarPlay: securing the connection");
         tlv_byte(out, &at, T_STATE, 2);
         {
             const unsigned char* bp = s->srp.B;
@@ -1055,7 +1070,7 @@ static void pair_verify(struct session* s, const struct request* q, struct respo
         tlv_put(out, &at, T_KEY, s->eph_public, 32);
         tlv_put(out, &at, T_DATA, data, sn + 16);
         say("airplay: pair-verify M1 -> M2");
-        cp_step(STEP_AIRPLAY_PAIR, "CarPlay: AirPlay pairing");
+        cp_step(STEP_AIRPLAY_PAIR, g_opt.wireless ? "CarPlay: AirPlay pairing" : "CarPlay: securing the connection");
     } else if (st[0] == 3) {   /* M3 -> M4: the iPhone proves it is the paired one; control keys */
         char id[64];
         int idn;
@@ -1825,7 +1840,8 @@ static void setup_streams(struct session* s, const struct bp* list, struct respo
                 bp_set(e, "dataPort", bp_int(port));
             }
             say("airplay: screen stream on port %u", port);
-            cp_step(STEP_SCREEN, "CarPlay: setting up the screen");
+            if (g_opt.wireless)   /* wired: RECORD and its stage came first (cp.h) */
+                cp_step(STEP_SCREEN, "CarPlay: setting up the screen");
         } else if (type >= 100 && type <= 102) {
             unsigned short dp = 0, cport = 0;
             const char* audio_type = bp_text(st, "audioType");
@@ -2171,7 +2187,8 @@ static void* listen_thread(void* arg)
             continue;
         }
         cp_reached(STOP_NET);   /* the network works: the iPhone reached us */
-        cp_step(STEP_NETWORK, "CarPlay: iPhone connected");
+        if (g_opt.wireless)   /* wired: 0.1 s before the next stage (cp.h) */
+            cp_step(STEP_NETWORK, "CarPlay: iPhone connected");
         s = (struct session*)calloc(1, sizeof(*s));
         if (!s) {
             net_close(c);

@@ -6,7 +6,8 @@
  * prompts), 102 main buffered (media, wireless). Each is RTP over UDP: a 12-byte header, the payload sealed with
  * ChaCha20-Poly1305 (AAD = header bytes 4..11, nonce = 4 zero bytes + the packet's last 8 bytes): big-endian LPCM
  * (wired), or over Wi-Fi one AAC-LC access unit (102) / one Opus packet (100, 101), decoded with cp_codec.c. Here:
- * decrypted, decoded, converted to 48 kHz stereo and queued as "media" (100 / 102 media) or "prompt" (the rest).
+ * decrypted, decoded, converted to the mix rate (g_rate, below) in stereo and queued as "media" (100 / 102 media) or
+ * "prompt" (the rest).
  * Outputs, as Android Auto's (aa_media_out): media and, while the car's source is ours (f6), the prompts on the main
  * output (input_stereo_1, music ducked under them); while another source plays, the prompts go to the prompt output
  * (input_stereo_3) over connection b8, which nbt_knob builds while /fs/ram3/nbt-aa-prompt exists and reports with
@@ -30,8 +31,25 @@
 #include "cp_callshm.h"
 #include "cp_crypto.h"
 #include "cp_tel.h"
+#include "hq_resample.h"
 
-#define RATE 48000
+/* The mix rate (2026-12-09). The main output on input_multich_0 (f3) only takes 44.1 kHz, and the iPhone sends music
+ * and prompts at 44.1 kHz when both rates are offered (car 2026-12-08, iPhone 15, iOS 27.2: audioFormat 2048 on
+ * streams 100 media and 101). With the mix at 48 kHz that sound went through two linear interpolations, 44.1 -> 48
+ * here and 48 -> 44.1 at the output, which costs the high notes (issue: "the high frequencies are distorted", since
+ * the output moved to f3 on 2026-12-06; one interpolation until then). So with that output the mix always runs at
+ * the output's 44.1 kHz: resample() and fill_multi() then hand every sample on as it came (host test
+ * test_audio_rate_host.c), and a 48 kHz stream is converted once. Not at this rate: the call ring in shared memory
+ * (CALLSHM_RATE) and the stereo outputs (STEREO_RATE); the times below given in samples (duck, fades, the gain's
+ * release) are 9 % longer at 44.1 kHz and the gain's crossover is at 230 Hz.
+ * Sound quality (2026-12-13): music from the iPhone at 44.1 kHz (wired, which /info now asks for: cp_airplay.c) leaves
+ * here as it came, bit for bit, at the level setting's 0 dB and below 0 dB only scaled (lim_process). Every conversion
+ * that is left (a 48 kHz or speech stream into the mix, the mix to the 48 kHz prompt output) goes through the polyphase
+ * filter of hq_resample.h (flat to 20 kHz, images and aliases 100 dB down) instead of a straight line between two
+ * samples; the call ring keeps its own step (speech, and the ring's samples must not change). */
+static int g_rate = 48000;
+#define RATE g_rate
+#define STEREO_RATE 48000   /* input_stereo_1 / input_stereo_3 */
 #define SOURCE_FILE "/fs/ram3/nbt-aa-source"
 #define PROMPT_REQUEST "/fs/ram3/nbt-aa-prompt"
 #define PROMPT_READY "/fs/ram3/nbt-aa-prompt-ready"
@@ -55,7 +73,7 @@ int a2i_load(struct a2i* a)
     return a->open && a->close && a->notification && a->buffer && a->write && a->start && a->stop ? 0 : -1;
 }
 
-/* ---- queues: 48 kHz stereo frames ---- */
+/* ---- queues: stereo frames at the mix rate ---- */
 
 struct queue {
     const char* name;
@@ -149,7 +167,8 @@ struct stream {
     volatile int closing;
     /* resampling */
     int prev_l, prev_r;
-    unsigned pos, quiet_gen;
+    unsigned pos, call_pos, quiet_gen;
+    struct hqrs hq;   /* at another rate than the mix (not a call): the converter, see hq_resample.h */
     /* timestamps: the jumps mark a new track (and are logged) */
     unsigned last_ts, last_seq;
     int last_delta, have_last, jumps_logged, control_logged;
@@ -360,18 +379,43 @@ static void callshm_put(int v)
     g_cs->wpos = w + 1;
 }
 
-/* one frame at the stream's rate in: 48 kHz frames out (linear interpolation) */
+static void hq_emit(void* q, int l, int r)
+{
+    q_push((struct queue*)q, l, r);
+}
+
+/* one frame at the stream's rate in: frames at the mix rate out. At the mix rate: the frame before this one,
+ * unchanged. At another rate: through the polyphase converter (hq_resample.h); a call's stream, or if its table could
+ * not be made, by linear interpolation as before. The call ring is always fed at CALLSHM_RATE, the shim's rate. */
 static void resample(struct stream* s, struct queue* q, int l, int r)
 {
-    while (s->pos < RATE) {
+    const int ring = s->call && g_cs;
+    if (!s->call && s->rate != RATE && !hqrs_init(&s->hq, (unsigned)s->rate, (unsigned)RATE)) {
+        hqrs_push(&s->hq, l, r, hq_emit, q);
+        s->prev_l = l;
+        s->prev_r = r;
+        return;
+    }
+    if (s->rate == RATE)
+        s->pos = 0;   /* the frame before, unchanged, also after a stretch at another rate (it left pos between two) */
+    while (s->pos < (unsigned)RATE) {
         const int ol = s->prev_l + (int)((long long)(l - s->prev_l) * s->pos / RATE);
         const int orr = s->prev_r + (int)((long long)(r - s->prev_r) * s->pos / RATE);
         q_push(q, ol, orr);
-        if (s->call && g_cs)
+        if (ring && RATE == (int)CALLSHM_RATE)
             callshm_put((ol + orr) / 2);
         s->pos += (unsigned)s->rate;
     }
     s->pos -= RATE;
+    if (ring && RATE != (int)CALLSHM_RATE) {   /* the same sums as above, at the ring's rate */
+        while (s->call_pos < CALLSHM_RATE) {
+            const int ol = s->prev_l + (int)((long long)(l - s->prev_l) * s->call_pos / (int)CALLSHM_RATE);
+            const int orr = s->prev_r + (int)((long long)(r - s->prev_r) * s->call_pos / (int)CALLSHM_RATE);
+            callshm_put((ol + orr) / 2);
+            s->call_pos += (unsigned)s->rate;
+        }
+        s->call_pos -= CALLSHM_RATE;
+    }
     s->prev_l = l;
     s->prev_r = r;
 }
@@ -485,13 +529,18 @@ static void process_audio_packet(struct stream* s, short* dec, unsigned char* pc
         if (route != CP_ROUTE_MIX)
             frames = 0;   /* on its path, or dropped while the path comes up: never in the media mix */
     }
+    if (!s->call && s->rate != RATE)
+        (void)hqrs_table((unsigned)s->rate, (unsigned)RATE);   /* made here if new, not under g_m */
     pthread_mutex_lock(&g_m);
     if (s->queue == Q_MEDIA) {
         if (s->quiet_gen != g_quiet.gen) {
             s->quiet_gen = g_quiet.gen;
             s->pos = 0;
+            s->call_pos = 0;
             s->prev_l = 0;
             s->prev_r = 0;
+            if (s->hq.t)
+                hqrs_reset(&s->hq);
         }
         if (media_quiet())
             frames = 0;   /* sent around and after the pause */
@@ -630,7 +679,7 @@ static void* stream_thread(void* arg)
                 if (!ro_gap_since)
                     ro_gap_since = ro_earliest(ro);
                 if (now - ro_gap_since >= REORDER_WAIT_MS ||
-                    (!q_wait && q_cnt < RATE / 8 && now - ro_gap_since >= 40)) {
+                    (!q_wait && q_cnt < (unsigned)RATE / 8 && now - ro_gap_since >= 40)) {
                     while (ro_count && !ro[ro_next & (REORDER_N - 1)].have)
                         ro_next = (ro_next + 1) & 0xffffu;
                     while (ro[ro_next & (REORDER_N - 1)].have) {
@@ -683,6 +732,8 @@ int audio_stream_open(int type, const char* audio_type, unsigned long long forma
         s->rate = decoder_rate(s->dec);
         s->channels = decoder_channels(s->dec);
     }
+    if (s->rate != RATE && !hqrs_table((unsigned)s->rate, (unsigned)RATE))
+        say("audio %d (%s): %d Hz to %d Hz by linear interpolation (no filter table)", type, audio_type, s->rate, RATE);
     s->queue = (type == 100 || type == 102) && !strcmp(audio_type, "media") ? Q_MEDIA : Q_PROMPT;
     memcpy(s->key, key, 32);
     s->data = net_udp(0, &s->data_port);
@@ -856,8 +907,8 @@ void audio_feedback(struct bp* streams, unsigned long long ntp)
  * music). f3 plays io-amp input input_multich_0, which takes 8 channels, 16-bit, 44.1 kHz: left on channel 0, right on
  * 1, zeros on 2..7, in 4096-byte buffers (256 frames, 5.8 ms; 11 in flight = about 64 ms of reserve as before, 3 if the
  * input refuses 11). Only the first program to open that input is heard: it is opened at the session start and kept
- * open, and nbt_knob asks for f3 only once /fs/ram3/nbt-aa-out-open says so. The mix stays 48 kHz stereo; one linear
- * 48 -> 44.1 kHz step at this output. The car accepted f3 on 2026-11-18 (no OE coding). */
+ * open, and nbt_knob asks for f3 only once /fs/ram3/nbt-aa-out-open says so. The mix runs at this output's rate
+ * (g_rate, above). The car accepted f3 on 2026-11-18 (no OE coding). */
 #define MULTI_RATE 44100
 #define MULTI_CHANNELS 8
 #define OUT_OPEN_FLAG "/fs/ram3/nbt-aa-out-open"   /* the main output is open: nbt_knob asks for f3 after it */
@@ -888,7 +939,7 @@ static int out_open_with(struct out* o, unsigned buffers)
     int r;
     memset(&c, 0, sizeof(c));
     o->multich = strstr(o->endpoint, "multich") != 0;
-    o->rate = o->multich ? MULTI_RATE : RATE;
+    o->rate = o->multich ? MULTI_RATE : STEREO_RATE;
     o->frame_bytes = (o->multich ? MULTI_CHANNELS : 2) * 2;
     o->buffers = buffers;
     c.magic = 0x02000000;
@@ -966,7 +1017,8 @@ static const int k_gain_q12[17] = {
 };   /* 10^(dB/20) x 4096, -24 .. +24 dB */
 static volatile int g_gain_q12 = 4096;
 
-/* Exact LR2 crossover at 250 Hz / 48 kHz (Direct Form II Transposed; LP + (-HP) is 0.0000 dB flat) */
+/* LR2 crossover at 250 Hz / 48 kHz (Direct Form II Transposed; LP + (-HP) is 0.0000 dB flat, a first-order all-pass:
+ * the bands of the limiter above 0 dB) */
 #define LR2_B0L  0.000259224668422
 #define LR2_B1L  0.000518449336843
 #define LR2_B2L  0.000259224668422
@@ -976,9 +1028,11 @@ static volatile int g_gain_q12 = 4096;
 #define LR2_A1  -1.935598177861599
 #define LR2_A2   0.936635076535285
 #define LIM_CEIL 31500.0   /* -0.34 dBFS headroom for 48 -> 44.1 kHz resampler + DAC */
+#define LIM_WARM 960       /* frames the crossover runs before the gain may pass 1 (20 ms: 31 of its time constants) */
 
 struct gain_lim {
     int inited;
+    int warm;   /* frames the crossover has run since it was last at rest */
     double ll1, ll2, lh1, lh2;
     double rl1, rl2, rh1, rh2;
     double env_l, env_h;
@@ -1020,7 +1074,34 @@ static void lim_process(struct gain_lim* lim, int* l, int* r, int gain_q12)
     if (!lim->inited)
         lim_reset(lim, target_g);
     lim->gain_smooth += (target_g - lim->gain_smooth) * (1.0 / 960.0);
-    /* Run LR2 crossover continuously so crossing 0 dB is phase-continuous and click-free */
+    if (fabs(target_g - lim->gain_smooth) < 1e-7)
+        lim->gain_smooth = target_g;   /* the glide ends on the setting itself: x1.0 exactly at 0 dB */
+    /* At 1 and below the sound is only scaled (2026-12-13): at 0 dB every sample leaves as it came, no all-pass
+     * (LP + (-HP) turned the highs over: -90 degrees at 230 Hz, -180 towards 20 kHz), and the crossover rests (it used
+     * to run all the time). When the setting goes above 0 dB it starts from rest and runs LIM_WARM frames with the gain
+     * held at 1 before the gain may pass 1, so its state is settled by then. Above 1 the dry part of the blend is the
+     * input as well, so going past 0 dB the sound crosses over to the limiter within the gain's 20 ms glide. */
+    if (target_g <= 1.0 && lim->gain_smooth <= 1.0) {
+        if (lim->warm) {
+            lim->ll1 = lim->ll2 = lim->lh1 = lim->lh2 = 0.0;
+            lim->rl1 = lim->rl2 = lim->rh1 = lim->rh2 = 0.0;
+            lim->warm = 0;
+        }
+        lim->env_l *= (1.0 - 1.0 / 1920.0);
+        lim->env_h *= (1.0 - 1.0 / 1920.0);
+        if (lim->gain_smooth == 1.0)
+            return;   /* x 1: the samples as they are (and no float to int, two x87 control word switches each) */
+        fl = in_l * lim->gain_smooth;
+        fr = in_r * lim->gain_smooth;
+        *l = (int)(fl >= 0.0 ? fl + 0.5 : fl - 0.5);
+        *r = (int)(fr >= 0.0 ? fr + 0.5 : fr - 0.5);
+        return;
+    }
+    if (lim->warm < LIM_WARM) {
+        ++lim->warm;
+        if (lim->gain_smooth > 1.0)
+            lim->gain_smooth = 1.0;   /* held at 1 while the crossover settles */
+    }
     l_lp = LR2_B0L * in_l + lim->ll1;
     lim->ll1 = LR2_B1L * in_l - LR2_A1 * l_lp + lim->ll2;
     lim->ll2 = LR2_B2L * in_l - LR2_A2 * l_lp;
@@ -1036,8 +1117,8 @@ static void lim_process(struct gain_lim* lim, int* l, int* r, int gain_q12)
     if (lim->gain_smooth <= 1.0) {
         lim->env_l *= (1.0 - 1.0 / 1920.0);
         lim->env_h *= (1.0 - 1.0 / 1920.0);
-        fl = (l_lp + l_hp) * lim->gain_smooth;
-        fr = (r_lp + r_hp) * lim->gain_smooth;
+        fl = in_l * lim->gain_smooth;
+        fr = in_r * lim->gain_smooth;
     } else {
         const double g = lim->gain_smooth;
         const double xl_l = l_lp * g, xl_r = r_lp * g;
@@ -1065,8 +1146,8 @@ static void lim_process(struct gain_lim* lim, int* l, int* r, int gain_q12)
         mr = lim_softclip(bl_r + bh_r, LIM_CEIL, 0.82);
         if (g < 1.25) {
             const double wet = (g - 1.0) * 4.0;
-            const double dl = lim_softclip((l_lp + l_hp) * g, LIM_CEIL, 0.85);
-            const double dr = lim_softclip((r_lp + r_hp) * g, LIM_CEIL, 0.85);
+            const double dl = lim_softclip(in_l * g, LIM_CEIL, 0.85);
+            const double dr = lim_softclip(in_r * g, LIM_CEIL, 0.85);
             fl = dl + (ml - dl) * wet;
             fr = dr + (mr - dr) * wet;
         } else {
@@ -1128,8 +1209,11 @@ static void mix_main(short* o, unsigned frames)
         const int p = !g_elsewhere && q_take(&g_q[Q_PROMPT], &pl, &pr);
         if (p && g_duck > 0.25)
             g_duck -= 1.0 / 2400;
-        else if (!p && g_duck < 1.0)
+        else if (!p && g_duck < 1.0) {
             g_duck += 1.0 / 24000;
+            if (g_duck > 1.0)
+                g_duck = 1.0;   /* exactly 1, whatever the rounding of the steps (6e-13 above on a PC) */
+        }
         if (m && !g_calls) {
             if (g_media_cut) {
                 g_media_cut = 0;
@@ -1155,8 +1239,13 @@ static void mix_main(short* o, unsigned frames)
             g_m_tail_l = g_m_last_l;
             g_m_tail_r = g_m_last_r;
         }
-        l = (int)(g_m_last_l * g_duck) + pl;
-        r = (int)(g_m_last_r * g_duck) + pr;
+        if (m && !g_calls && g_m_fade == 1.0 && g_duck == 1.0) {
+            l = ml + pl;   /* what the line below gives then (x 1.0 + tail x 0.0), without two float to int */
+            r = mr + pr;
+        } else {
+            l = (int)(g_m_last_l * g_duck) + pl;
+            r = (int)(g_m_last_r * g_duck) + pr;
+        }
         lim_process(&g_main_lim, &l, &r, gain);
         clamp(&l);
         clamp(&r);
@@ -1224,51 +1313,91 @@ static void raise_priority(void)
     raise_priority_to(21);   /* above the normal applications, as aa_media_out */
 }
 
-/* the main output on input_multich_0 (f3): the 48 kHz stereo mix, linearly to 44.1 kHz, as 8 channels (L, R, 6
- * zeros); the mix is taken 64 frames ahead */
-static struct {
+/* An output at another rate than the mix: the stereo mix through the polyphase converter (hq_resample.h; linear
+ * interpolation if its table could not be made), taken 64 frames ahead; at the mix's own rate (pos stays 0) every
+ * frame as it is. The main output on input_multich_0 (f3) takes 8 channels (L, R, 6 zeros) at 44.1 kHz; the prompt
+ * output is stereo at 48 kHz. */
+struct rate_step {
     double pos;
     int pl, pr, cl, cr, started;
     short blk[2 * 64];
     unsigned n, i;
-} g_rs;
+    struct hqrs hq;
+};
+struct rs_source {
+    struct rate_step* rs;
+    void (*mix)(short*, unsigned);
+};
+static struct rate_step g_rs, g_prompt_rs;
 
-static void rs_next(int* l, int* r)
+static void rs_next(struct rate_step* rs, void (*mix)(short*, unsigned), int* l, int* r)
 {
-    if (g_rs.i >= g_rs.n) {
-        mix_main(g_rs.blk, 64);
-        g_rs.n = 64;
-        g_rs.i = 0;
+    if (rs->i >= rs->n) {
+        mix(rs->blk, 64);
+        rs->n = 64;
+        rs->i = 0;
     }
-    *l = g_rs.blk[2 * g_rs.i];
-    *r = g_rs.blk[2 * g_rs.i + 1];
-    ++g_rs.i;
+    *l = rs->blk[2 * rs->i];
+    *r = rs->blk[2 * rs->i + 1];
+    ++rs->i;
+}
+
+static void rs_pull_next(void* src, int* l, int* r)
+{
+    const struct rs_source* s = (const struct rs_source*)src;
+    rs_next(s->rs, s->mix, l, r);
+}
+
+static void rs_fill(struct rate_step* rs, void (*mix)(short*, unsigned), unsigned out_rate, unsigned channels, short* o,
+                    unsigned frames)
+{
+    const double step = (double)RATE / out_rate;
+    unsigned k, ch;
+    if (out_rate != (unsigned)RATE && !hqrs_init(&rs->hq, (unsigned)RATE, out_rate)) {
+        struct rs_source src;
+        src.rs = rs;
+        src.mix = mix;
+        for (k = 0; k < frames; ++k) {
+            short* f = o + channels * k;
+            int l, r;
+            hqrs_pull(&rs->hq, rs_pull_next, &src, &l, &r);
+            f[0] = (short)l;
+            f[1] = (short)r;
+            for (ch = 2; ch < channels; ++ch)
+                f[ch] = 0;
+        }
+        return;
+    }
+    if (!rs->started) {
+        rs_next(rs, mix, &rs->pl, &rs->pr);
+        rs_next(rs, mix, &rs->cl, &rs->cr);
+        rs->pos = 0;
+        rs->started = 1;
+    }
+    for (k = 0; k < frames; ++k) {
+        short* f = o + channels * k;
+        while (rs->pos >= 1.0) {
+            rs->pl = rs->cl;
+            rs->pr = rs->cr;
+            rs_next(rs, mix, &rs->cl, &rs->cr);
+            rs->pos -= 1.0;
+        }
+        f[0] = (short)(rs->pl + (int)((rs->cl - rs->pl) * rs->pos));
+        f[1] = (short)(rs->pr + (int)((rs->cr - rs->pr) * rs->pos));
+        for (ch = 2; ch < channels; ++ch)
+            f[ch] = 0;
+        rs->pos += step;
+    }
 }
 
 static void fill_multi(short* o, unsigned frames)
 {
-    const double step = (double)RATE / MULTI_RATE;
-    unsigned k, ch;
-    if (!g_rs.started) {
-        rs_next(&g_rs.pl, &g_rs.pr);
-        rs_next(&g_rs.cl, &g_rs.cr);
-        g_rs.pos = 0;
-        g_rs.started = 1;
-    }
-    for (k = 0; k < frames; ++k) {
-        short* f = o + MULTI_CHANNELS * k;
-        while (g_rs.pos >= 1.0) {
-            g_rs.pl = g_rs.cl;
-            g_rs.pr = g_rs.cr;
-            rs_next(&g_rs.cl, &g_rs.cr);
-            g_rs.pos -= 1.0;
-        }
-        f[0] = (short)(g_rs.pl + (int)((g_rs.cl - g_rs.pl) * g_rs.pos));
-        f[1] = (short)(g_rs.pr + (int)((g_rs.cr - g_rs.pr) * g_rs.pos));
-        for (ch = 2; ch < MULTI_CHANNELS; ++ch)
-            f[ch] = 0;
-        g_rs.pos += step;
-    }
+    rs_fill(&g_rs, mix_main, MULTI_RATE, MULTI_CHANNELS, o, frames);
+}
+
+static void fill_prompt(short* o, unsigned frames)   /* only with the mix at another rate than STEREO_RATE */
+{
+    rs_fill(&g_prompt_rs, mix_prompt, STEREO_RATE, 2, o, frames);
 }
 
 static int car_source(void);
@@ -1294,7 +1423,7 @@ static void* main_thread(void* arg)
 {
     long long next = ms_now() + 30000, next_want = 0, retry_open = 0;
     void (*fill)(short*, unsigned) = g_main.multich ? fill_multi : mix_main;
-    static short discard[2 * 960];
+    static short discard[2 * 960];   /* 20 ms at 48 kHz, the highest mix rate */
     (void)arg;
     raise_priority();
     while (!g_audio_stop) {
@@ -1330,7 +1459,7 @@ static void* main_thread(void* arg)
         if (g_main.h) {
             pump(&g_main, fill);
         } else {
-            mix_main(discard, 960);   /* 20 ms at 48 kHz: drain queues so media never backs up */
+            mix_main(discard, (unsigned)RATE / 50);   /* 20 ms: drain queues so media never backs up */
             sleep_ms(20);
         }
         if (ms_now() >= next) {
@@ -1392,8 +1521,10 @@ static void* prompt_thread(void* arg)
                 requested = 1;
                 requested_at = now;
                 say("audio: prompt while source %02x plays: b8 requested", src < 0 ? 0xff : src);
-                if (!g_prompt.h)
+                if (!g_prompt.h) {
+                    memset(&g_prompt_rs, 0, sizeof(g_prompt_rs));
                     out_open(&g_prompt);
+                }
             }
             if (requested) {
                 const int ready = access(PROMPT_READY, F_OK) == 0;
@@ -1419,7 +1550,7 @@ static void* prompt_thread(void* arg)
             }
         }
         if (g_prompt.h)
-            pump(&g_prompt, mix_prompt);
+            pump(&g_prompt, RATE == STEREO_RATE ? mix_prompt : fill_prompt);
         else
             sleep_ms(20);
     }
@@ -1433,6 +1564,17 @@ int audio_start(void)
 {
     if (g_running)
         return 0;
+    g_rate = STEREO_RATE;
+    if (g_opt.media_out && strstr(g_opt.media_out, "multich"))
+        g_rate = MULTI_RATE;   /* before the queues, whose sizes are times at this rate */
+    say("audio: the mix at %d Hz%s", RATE,
+        RATE == MULTI_RATE ? " (the main output's rate: 44.1 kHz sound is not resampled)" : "");
+    /* the filter tables most needed, made now rather than in an output's first buffer (a few ms each) */
+    g_hqrs_off = access(HQRS_OFF_FILE, F_OK) == 0;
+    if (g_hqrs_off)
+        say("audio: audio-linear: other rates by a straight line between two samples (as before 2026-12-13)");
+    (void)hqrs_table(48000, (unsigned)RATE);
+    (void)hqrs_table((unsigned)RATE, STEREO_RATE);
     /* Wireless stream 102 has 140..180 ms Wi-Fi / track-load jitter after song changes: 250 ms steady prebuffer
      * prevents post-skip underrun chatter (500 ms one-shot on fresh SETUP absorbs iOS's startup gap), while a 1.2 s ->
      * 0.45 s hysteresis trim keeps CarPlay screen pause/skip latency bounded without per-packet ring wrap. */
