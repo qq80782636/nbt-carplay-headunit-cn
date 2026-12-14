@@ -2890,6 +2890,31 @@ int openMode() {
     return 1;
 }
 
+// CN 2026-12-14: the first session number of this boot in kFavDone (not just its existence), so a session that
+// starts before the decoder's 40 s and drops still counts as the first when it comes back.
+bool firstSessionOfBoot(unsigned session) {
+    char d[16] = {0};
+    bool have = false;
+    if (FILE* f = fopen(kFavDone, "r")) {
+        have = fgets(d, sizeof(d), f) != 0 && d[0] != 0;
+        fclose(f);
+    }
+    if (!have) {
+        if (FILE* f = fopen(kFavDone, "w")) { fprintf(f, "%u\n", session); fclose(f); }
+        return true;
+    }
+    return (unsigned)strtoul(d, 0, 10) == session;
+}
+
+// CN 2026-12-14 (user): a reconnect after a drop-out shows the connecting steps again when CarPlay was the screen
+// the driver had (no nbt-aa-hidden). "never" still means never; a driver who chose iDrive meanwhile is not pulled back.
+bool reconnectShowWanted(bool firstThisBoot, int mode) {
+    if (mode == 2) return true;
+    if (mode != 1) return false;
+    if (firstThisBoot) return true;
+    return access("/fs/ram3/nbt-aa-hidden", F_OK) != 0;
+}
+
 // main thread, every 200 ms: a session that starts (see kSessionDone)
 void favouritesIfNeeded(nbt::most::Client& most) {
     const long long now = nowMs();
@@ -2918,8 +2943,8 @@ void favouritesIfNeeded(nbt::most::Client& most) {
     if (g_auxButton && (!dst || !src)) return;                    // HMI address not known yet (favourite only)
     // Decoder mode (2026-11-19): brought to the front automatically while iDrive was still starting, nbt_decoder's
     // window got stuck for good (picture up at 22.8, 31.5, 32.0, 33.3 s after boot: stuck; 34.3 s: worked; opened by
-    // hand later: always worked). With decoder.mode the show waits until the head unit
-    // has run for decoder.showdelay seconds (default 40); the session itself starts as early as before.
+    // hand later: always worked). With decoder.mode the picture waits until decoder.showdelay seconds (default 40);
+    // CN 2026-12-14: the connecting page/steps may open earlier, with the picture still hidden.
     if (access("/fs/ram3/nbt-aa-native/decoder.mode", F_OK) == 0) {
         static long long minUp = -1;
         if (minUp < 0) {
@@ -2934,6 +2959,16 @@ void favouritesIfNeeded(nbt::most::Client& most) {
         clock_gettime(CLOCK_MONOTONIC, &up);
         if (up.tv_sec < minUp) {
             static bool told = false;
+            static unsigned earlyShowSession = 0;
+            // CN 2026-12-14 (user): the connecting page itself is safe before the decoder's picture is. Ask for it
+            // now; the HMI plugin keeps nbt_decoder hidden until the same uptime and unhides it there.
+            if (g_aaButton && earlyShowSession != session && access(kFavOff, F_OK) != 0 &&
+                reconnectShowWanted(firstSessionOfBoot(session), openMode())) {
+                if (FILE* sf = fopen("/fs/ram3/nbt-aa-show", "w")) { fputs("prog", sf); fclose(sf); }
+                earlyShowSession = session;
+                printf("[Knob] session %u: boot progress page to the front (picture still hidden until %lld s)\n",
+                       session, minUp);
+            }
             if (!told) {
                 told = true;
                 printf("[Knob] session start: decoder mode, waiting until %lld s after boot (now %ld s)\n", minUp,
@@ -2943,8 +2978,7 @@ void favouritesIfNeeded(nbt::most::Client& most) {
         }
     }
     if (FILE* df = fopen(kSessionDone, "w")) { fprintf(df, "%u\n", session); fclose(df); }
-    const bool firstThisBoot = access(kFavDone, F_OK) != 0;
-    if (FILE* m = fopen(kFavDone, "w")) fclose(m);
+    const bool firstThisBoot = firstSessionOfBoot(session);
     const int mode = openMode();
     printf("[Knob] session %u starts (%s of this boot), Open when connected: %s\n", session,
            firstThisBoot ? "the first" : "not the first", mode == 0 ? "never" : mode == 2 ? "always" : "at startup");
@@ -2961,9 +2995,10 @@ void favouritesIfNeeded(nbt::most::Client& most) {
         printf("[Knob] session start: Resume playback (our source, then play)\n");
     }
     if (access(kFavOff, F_OK) == 0) { printf("[Knob] session start: manual connection, our page is open already\n"); return; }
-    if (g_aaButton && (mode == 2 || (mode == 1 && firstThisBoot))) {
+    if (g_aaButton && reconnectShowWanted(firstThisBoot, mode)) {
         if (FILE* s = fopen("/fs/ram3/nbt-aa-show", "w")) fclose(s);   // the HMI plugin shows the picture (see the header)
-        printf("[Knob] session start: Android Auto to the front (show request)\n");
+        printf("[Knob] session start: Android Auto to the front (show request%s)\n",
+               !firstThisBoot && mode == 1 ? ", reconnect" : "");
     }
 }
 

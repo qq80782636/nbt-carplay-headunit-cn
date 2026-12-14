@@ -99,6 +99,8 @@ private:
 namespace {
 const char* const kRequest="/fs/ram3/nbt-aa-request";
 const char* const kHidden="/fs/ram3/nbt-aa-hidden";
+bool bootPictureBlocked();
+bool unhidePicture();
 const char* const kHmiDown="/fs/ram3/nbt-aa-hmi-down";
 const char* const kState="/fs/ram3/nbt-aa-state";
 const char* const kLeave="/fs/ram3/nbt-aa-leave";
@@ -1049,7 +1051,7 @@ public:
     void holdView(const char* why) {
         static bmw::Parcel* on=new bmw::Parcel(true);
         app->setProperty(kHoldState,kTuiFullscreenProperty,*on);
-        if(!g_pdcActive)unlink(kHidden);
+        if(!g_pdcActive)unhidePicture();
         plog(why,running?1:0);
     }
     // HMI thread, every 500 ms while one of our pages has the focus: status text, the settings' models. Those only while
@@ -1439,10 +1441,10 @@ public:
     }
 };
 // Decoder mode at boot (car 2026-11-20): shown before about 34-40 s of uptime, nbt_decoder's window stalls for good
-// (docs/DECODER.md, Boot). Only nbt_knob's "start at boot" waited; NAV at 33.5 s brought the picture up at 34.6 s and
-// iDrive's own screen stayed. Every show request now waits until decoder.showdelay (default 40) s of uptime: the request
-// file stays and is taken by the first poll after that.
-bool showTooEarly() {
+// (docs/DECODER.md, Boot). CN 2026-12-14 (user): the connecting page itself may open before that - the step display is
+// wanted from the first reconnect second on - but the picture stays hidden until decoder.showdelay (default 40) s of
+// uptime. The show request is no longer held back; only unhiding nbt_decoder's window is.
+bool bootPictureBlocked() {
     if(access("/fs/ram3/nbt-aa-native/decoder.mode",F_OK)!=0)return false;
     static long minUp=-1;
     if(minUp<0){
@@ -1455,8 +1457,13 @@ bool showTooEarly() {
     }
     if(now_s()>=minUp)return false;
     static bool told=false;
-    if(!told){told=true;plog("show request held until this many s of uptime (decoder mode)",(int)minUp);}
+    if(!told){told=true;plog("boot progress page: the picture stays hidden until this many s of uptime",(int)minUp);}
     return true;
+}
+// Unhide the phone picture only once the decoder's boot window is safe. true = the hidden flag was removed now.
+bool unhidePicture() {
+    if(bootPictureBlocked())return false;
+    return unlink(kHidden)==0;
 }
 // see CallScreen
 void csBack(Entry* e,long long now,const char* why) {
@@ -1561,6 +1568,10 @@ void TargetPoll::run() {
     bool running=false;
     readStatus(&running);
     oeSyncRowLabel(g_phoneKind);
+    // CN 2026-12-14: the boot progress page may have the focus before the decoder's safe uptime; once that is
+    // reached, show the picture without requiring another focus change or show request.
+    if(running&&e->holdFocused()&&!g_pdcActive&&access(kHidden,F_OK)==0&&!bootPictureBlocked()&&unlink(kHidden)==0)
+        plog("decoder boot delay over: picture shown on the connecting page",0);
     {
         const unsigned title=g_phoneKind==2?kTxtTitleCarPlay:g_phoneKind==1?kTxtTitleAndroid:kTxtTitleAny;
         if(title!=e->shownTitle){
@@ -1573,7 +1584,7 @@ void TargetPoll::run() {
             g_pdcBack=false;
             // already back on the hold page (its focus came before the parking assistant's off; with the focus after it,
             // holdFocus shows the picture): the picture again
-            if(running&&e->holdFocused()){if(unlink(kHidden)==0)plog("parking assistant off: iDrive is back on our page by itself, picture shown",0);}
+            if(running&&e->holdFocused()){if(unhidePicture())plog("parking assistant off: iDrive is back on our page by itself, picture shown",0);}
             else if(running){
                 g_pdcReturnUntil=now+6000;
                 plog("parking assistant off: waiting for iDrive to bring our page back",0);
@@ -1690,11 +1701,11 @@ void TargetPoll::run() {
     }
     }
     char showWhy[8]={0};
-    if(access(kShowRequest,F_OK)==0&&!showTooEarly()){
+    if(access(kShowRequest,F_OK)==0){
         const int sfd=open(kShowRequest,O_RDONLY);
         if(sfd>=0){if(read(sfd,showWhy,sizeof(showWhy)-1)<0)showWhy[0]=0;close(sfd);}
     }
-    if(access(kShowRequest,F_OK)==0&&!showTooEarly()&&unlink(kShowRequest)==0){
+    if(access(kShowRequest,F_OK)==0&&unlink(kShowRequest)==0){
         if(!strncmp(showWhy,"call",4))plog("call screen: the ring brings CarPlay to the front",0);
         // NAV (car 2026-11-18): iDrive opens its navigation ~1.3 s after the key, after the show request has already
         // brought Android Auto back, and so took the screen again; with Android Auto already on screen (NAV pressed in
@@ -1705,7 +1716,7 @@ void TargetPoll::run() {
         const bool backAsk=!strncmp(showWhy,"back",4);   // the driver's own way in
         if(!running&&!backAsk)plog("show request ignored: Android Auto not running",0);
         else if(e->holdFocused()){
-            if(!g_pdcActive&&unlink(kHidden)==0)plog("show request: page still focused, picture shown again",0);
+            if(!g_pdcActive&&unhidePicture())plog("show request: page still focused, picture shown again",0);
             else plog("show request: already on screen",0);
         }
         else{
