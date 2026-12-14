@@ -85,6 +85,11 @@ T = {
     'logs': ('Diagnose-Logs speichern', '保存诊断日志'),
     'credits': ('Credits / Lizenzen', '致谢 / 许可'),
     'restart': ('NBT neu starten', '重启 NBT'),
+    'restart_direct': ('NBT direkt neu starten', '备用重启（直连车机）'),
+    'restart_direct_sending': ('Sende den Neustart direkt an das NBT %s (ohne Gateway) ...',
+                               '正在直连车机 %s 发送重启指令（绕过网关） ...'),
+    'restart_fallback': ('Gateway nicht erreichbar, versuche es direkt am NBT %s ...',
+                         '网关不通，改为直连车机 %s 重试 ...'),
     'confirm_restart': ('Das NBT jetzt neu starten? Der Bildschirm wird kurz schwarz, Radio und Navigation sind etwa '
                         'eine Minute weg.',
                         '现在重启 NBT 吗？屏幕会黑屏片刻，收音机和导航大约一分钟不可用。'),
@@ -111,7 +116,7 @@ T = {
                     'Telefon ab. Bitte Datum und Uhrzeit im iDrive einstellen.',
                     '警告：NBT 的时钟是 %s。日期错误会导致连接失败。请在 iDrive 里设置正确的日期和时间。'),
     'intro': ('Laptop per Ethernet (ENET) mit dem Auto verbinden, Zuendung an, IP und root-Passwort eingeben.',
-              '【重要】装过旧版本的：先点「卸载」，重启 NBT 之后再安装！\n使用步骤：① 点火开关打开、车机完全启动 ② ENET 线直连笔记本和车机（不要过路由器） ③ IP、密码已预填并锁定，无需改动 ④ 点「安装 / 更新」等文件写完 ⑤ 点「重启 NBT」，之后在多媒体或互联驾驶菜单进入 CarPlay。前提：车机已 root 解锁 SSH（没解锁的先看仓库完整教程）。开源主页：github.com/qq80782636/nbt-carplay-headunit-cn\n【注意】① 装过旧版本必须先点「卸载」→ 重启 NBT → 再点「安装 / 更新」，顺序不能反！② 刷机后要关闭蓝牙使用！③ 不要改高级设置（已按最优配置封装，改动会导致快捷键等功能失效）！④ 刷完没声音的：在车机 CarPlay 关于页把槽位切成 B（声音修复槽），重启即恢复出声！\n【本版修复】基于 valinet 12.12 最新版深度汉化优化：① 修复通话中途对方声音消失 ② 修复偶发短启动后 CarPlay 入口丢失（proven 机制，老用户最大的痛点）③ 修复配对偶发卡死（栈溢出）④ 修复 iPhone 重连偶发失败 ⑤ 仪表中文路名原生支持（不再乱码）⑥ 中文定制：步数汉化、已连接/未连接动态标签、音量弹窗中文、MODE 暂停续播、断开自动切音乐收藏、方向盘快捷键。'),
+              '【重要】装过旧版本的：先点「卸载」，重启 NBT 之后再安装！\n使用步骤：① 点火开关打开、车机完全启动 ② ENET 线直连笔记本和车机（不要过路由器） ③ IP、密码已预填并锁定，无需改动 ④ 点「安装 / 更新」等文件写完 ⑤ 点「重启 NBT」，之后在多媒体或互联驾驶菜单进入 CarPlay。前提：车机已 root 解锁 SSH（没解锁的先看仓库完整教程）。开源主页：github.com/qq80782636/nbt-carplay-headunit-cn\n【注意】① 装过旧版本必须先点「卸载」→ 重启 NBT → 再点「安装 / 更新」，顺序不能反！② 刷机后要关闭蓝牙使用！③ 不要改高级设置（已按最优配置封装，改动会导致快捷键等功能失效）！④ 刷完没声音的：在高级设置里把「音源」切成 F6（兼容模式），重启即恢复出声！\n【本版修复】基于 valinet 12.13.43 最新版深度汉化优化：① 修复通话中途对方声音消失 ② 修复偶发短启动后 CarPlay 入口丢失（proven 机制，老用户最大的痛点）③ 修复配对偶发卡死（栈溢出）④ 修复 iPhone 重连偶发失败 ⑤ 仪表中文路名原生支持（不再乱码）⑥ 中文定制：步数汉化、已连接/未连接动态标签、音量弹窗中文、MODE 暂停续播、断开自动切音乐收藏、方向盘快捷键。\n【12.13.43 新增】① 服务异常死掉不再卡死到重启（死锁自动清理）② 0dB 下音乐 bit-perfect 无损传输，音质再提升 ③ 高级设置可直接选 F3/F6 音源 ④ 收音机面板切歌键直接切手机歌 ⑤ 来电铃声挂断后才接通音频（修通话杂音）⑥ 倒车影像/泊车显示卡住修复 ⑦ 滚轮手势：长按进 CarPlay 主菜单接管滚动、轻按确认、3 秒释放，双击轮流切换播放中/导航。'),
     'confirm_uninstall': ('Android Auto wirklich vom NBT entfernen?', '确定要从 NBT 上卸载吗？'),
     'old_package': ('Auf dem NBT liegt ein Paket von 2026.11.28 oder aelter (%s). Dieses Paket hat andere Dateien und '
                     'einen anderen Menueplatz: bitte zuerst "Deinstallieren", das NBT neu starten und dann noch einmal '
@@ -383,9 +388,28 @@ def restart(host, log, gateway='', stored=None):
     if not gateway and stored:
         gateway = stored()
     if not gateway:
-        raise InstallError(tr('gateway_search_none'))
+        log(tr('restart_fallback') % host)
+        log(tr('restart_direct_sending') % host)
+        reset_head_unit(host)
+        log(tr('done_restart'))
+        return
     log(tr('restart_sending') % gateway)
-    reset_head_unit(gateway)
+    try:
+        reset_head_unit(gateway)
+    except InstallError:
+        # CN (user 2026-12-13): some cars never answer the gateway search / the gateway does not relay - the head
+        # unit itself listens on the same HSFZ port, so the reset works straight against it
+        log(tr('restart_fallback') % host)
+        log(tr('restart_direct_sending') % host)
+        reset_head_unit(host)
+    log(tr('done_restart'))
+
+
+def restart_direct(host, log):
+    """Backup button (user 2026-12-13): the reset straight to the head unit's own HSFZ port, no gateway, no login,
+    nothing installed. For cars whose gateway never answers."""
+    log(tr('restart_direct_sending') % host)
+    reset_head_unit(host)
     log(tr('done_restart'))
 
 
@@ -645,7 +669,7 @@ def run_gui(args):
         root.after(100, pump)
 
     def start(action, extra=None):
-        if paramiko is None and action != 'restart':
+        if paramiko is None and action not in ('restart', 'restart_direct'):
             messagebox.showerror(tr('error'), tr('no_paramiko'))
             return
         try:
@@ -681,6 +705,9 @@ def run_gui(args):
             try:
                 if action == 'restart':   # straight to the gateway: no login, nothing installed needed
                     restart(host, log, gateway, stored)
+                    return
+                if action == 'restart_direct':   # backup: straight to the head unit, no gateway, no login
+                    restart_direct(host, log)
                     return
                 nbt = Nbt(host, port, user, password=password or None, key_file=args.key, log=log)
                 if action == 'logs':
@@ -735,6 +762,10 @@ def run_gui(args):
         if messagebox.askyesno(APP_NAME, tr('confirm_restart')):
             start('restart')
 
+    def do_restart_direct():
+        if messagebox.askyesno(APP_NAME, tr('confirm_restart')):
+            start('restart_direct')
+
     def do_logs():
         target = filedialog.asksaveasfilename(defaultextension='.zip',
                                               initialfile='nbt-aa-logs-%s.zip' % time.strftime('%Y%m%d-%H%M%S'))
@@ -742,7 +773,8 @@ def run_gui(args):
             start('logs', target)
 
     for column, (key, command) in enumerate([('install', lambda: start('install')), ('uninstall', do_uninstall),
-                                             ('restart', do_restart), ('logs', do_logs), ('credits', lambda: log(credits_text()))]):
+                                             ('restart', do_restart), ('restart_direct', do_restart_direct),
+                                             ('logs', do_logs), ('credits', lambda: log(credits_text()))]):
         button = ttk.Button(buttons, text=tr(key), command=command)
         button.grid(row=0, column=column, padx=(0, 8))
         widgets.append(button)
