@@ -1,5 +1,7 @@
 # Tacho (6WB) – Navi-Grafik über MOST „HUDTerminal“ (Stand 8.11.2026)
 
+Aktueller Stand je Anzeige (6WB, 6WA, HUD), Optionen und Bereiche, auf Englisch: [CLUSTER-GUIDANCE.md](CLUSTER-GUIDANCE.md).
+
 ## Ergebnis
 - Der 6WB-Kombi ist **kein Display des NBT**. `/etc/system/config/nvkddisplay.conf` kennt nur das LVDS-Panel 1280x480 (CID),
   und auf der Intel-Seite gibt es nur `DisplayManager:0`.
