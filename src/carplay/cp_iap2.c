@@ -735,7 +735,7 @@ static void commands(struct link* l)
         at = prm_u8(b, 0, 0, 0);
         at = prm_str(b, at, 1, line + 5);
         at = prm_u8(b, at, 2, 1);
-        say("%s: InitiateCall %s (nbt_knob, the cluster's list)", l->name, line + 5);
+        say("%s: InitiateCall (nbt_knob, the cluster's list)", l->name);   /* not the number: testers post the log */
         csm_send(l, 0x415a, b, at);
     } else if (!strcmp(line, "redial")) {
         at = prm_u8(b, 0, 0, 2);
