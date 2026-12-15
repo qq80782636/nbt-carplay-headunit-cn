@@ -123,7 +123,10 @@ def live_syntax(command):
 
 def refused(command, root=''):
     """Why command must not be sent, or None."""
-    allowed = [RT_DIR, PLUGIN_DIR, SLOT_LINK, SLOT_INFO] + ([root + RT_DIR, root + PLUGIN_DIR] if root else [])
+    allowed = [RT_DIR, PLUGIN_DIR, SLOT_LINK, SLOT_INFO,
+               '/fs/ram3/nbt-aa-native', '/fs/ram3/nbt-aa-hidden', '/fs/ram3/nbt-aa-leave', '/fs/ram3/nbt-aa-tuikey',
+               '/fs/ram3/nbt-aa-rekey', '/fs/ram3/nbt-aa-show', '/fs/ram3/nbt-aa-oem', '/fs/ram3/nbt-aa-phone-back',
+               '/fs/ram3/nbt-cp-ui', '/fs/ram3/core'] + ([root + RT_DIR, root + PLUGIN_DIR] if root else [])   # CN: the ram3 runtime files are ours (cleanup button)
     problem = live_syntax(command)
     if problem:
         return problem
@@ -662,9 +665,6 @@ def clean(nbt, log, root=''):
     for path in targets:
         nbt.run('rm -f %s 2>/dev/null; echo done' % path, timeout=10, check=False)
     log('运行碎片已清：隐藏/离开/重发等状态标志、滚动日志、崩溃转储')
-    # leftovers of very old (pre-slot) installs: the plugin folder copies outside the slots
-    nbt.run('rm -rf /var/opt/hmi/data/rw/NbtAndroidAuto/nbt-aa-native-old /var/opt/hmi/data/rw/NbtAndroidAuto/*.bak 2>/dev/null; echo done', timeout=10, check=False)
-    nbt.run('ls /var/opt/hmi/data/rw/NbtAndroidAutoRT 2>/dev/null | head -30', timeout=10, check=False)
     log(tr('done_clean'))
 
 
