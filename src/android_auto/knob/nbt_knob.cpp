@@ -1911,6 +1911,7 @@ uint16_t g_voiceSrc = 0, g_voiceDst = 0;
 uint8_t g_voiceFb = 0x15, g_voiceInst = 0x02, g_voiceOp = 0xC;
 int g_voiceCancelStage = 0;      // frames still owed to iDrive (main thread, one per loop)
 long long g_voiceCancelMs = 0;
+long long g_voiceCancelEchoUntil = 0;   // our injected cancels echo back within this window: ignore them
 
 void voiceCancelIfNeeded(nbt::most::Client& most) {
     if (!g_voiceCancelStage || nowMs() < g_voiceCancelMs) return;
@@ -1924,6 +1925,7 @@ void voiceCancelIfNeeded(nbt::most::Client& most) {
     most.send(m);
     --g_voiceCancelStage;
     g_voiceCancelMs = nowMs() + 30;
+    g_voiceCancelEchoUntil = nowMs() + 700;   // the echo of this frame can arrive any moment now
     if (!g_voiceCancelStage) printf("[Voice] 3 fake cancel frames to iDrive (BMW voice suppressed)\n");
 }
 
@@ -1939,6 +1941,7 @@ void onVoiceButton(const nbt::most::View& m) {
         }
         return;
     }
+    if (v == 3 && t < g_voiceCancelEchoUntil) return;   // CN: our own injected cancel echoing back - not the driver's
     if ((v != 0 && v != 3) || !g_voiceHeld) return; // 2 ignored; a release copy after the first one
     g_voiceHeld = false;
     if (v == 3 || t - g_voiceDownMs >= 750) return; // cancelled, or a long press (the Assistant)
@@ -2346,7 +2349,9 @@ void onSource(const nbt::most::View& m, void*) {
         nowMs() - g_ourSourceRequestMs > 3000 && sessionRunning() &&
         access("/fs/ram3/nbt-aa-hidden", F_OK) != 0 &&
         access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/leave-on-switch-off", F_OK) != 0) {
-        g_leaveArmMs = nowMs();  // CN v49 (user 2026-12-14): MODE away from CarPlay leaves its page again
+        if (!g_leaveArmMs) g_leaveArmMs = nowMs();  // CN v49 (user 2026-12-14): MODE away from CarPlay leaves its page again
+        // CN (user 2026-12-15): no re-arming - every flicker of the table reset the 700 ms clock while the driver
+        // cycled MODE, so the page only left a full second after the LAST press (the "can't keep up" lag)
         printf("[Source] driver switched to %02X: leaving the CarPlay page (BACK, armed)\n", s);
     }
     if (g_mediaKeyAtMs == -1 && s == g_mmFb) {   // CN v28: collection confirmed -> BACK out of its player in 0.1 s
