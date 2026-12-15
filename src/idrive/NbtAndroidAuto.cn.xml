@@ -399,9 +399,9 @@
       <hmiState id="57" parentId="42" textModel="1121" text="音源">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1123" model="1122" text="CarPlay/AA声音输出音源"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="1124" action="1126" model="1128" text="F3（哈曼卡顿八声道）"/>
-          <radiobutton id="1125" action="1127" model="1129" text="F6（高保真双声道）"/>
+          <label id="1123" model="1122" text="CarPlay/AA声音输出音源（切换后重启生效）"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <radiobutton id="1124" action="1126" model="1128" text="F3（哈曼卡顿八声道·双入口）"/>
+          <radiobutton id="1125" action="1127" model="1129" text="F6（高保真双声道·仅互联驾驶）"/>
         </components>
       </hmiState>
       <!-- the forwarded buttons (2026-12-06; renamed and described 2026-12-08): checkboxes, each its own -->

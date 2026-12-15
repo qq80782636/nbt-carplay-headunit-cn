@@ -444,8 +444,10 @@ void menuLongIfNeeded() {
     if (nowMs() - g_menuDownMs < 5000) return;   // CN (user 2026-12-14): MENU held 5 s restarts the service
     g_menuLongDone = true;
     g_menuDownMs = 0;
-    printf("[Knob] MENU long (5 s): restarting the CarPlay service\n");
-    system("sh /fs/ram3/nbt-aa-slot/restart.sh >/dev/null 2>&1 &");
+    printf("[Knob] MENU long (5 s): rebooting the head unit\n");
+    // CN (user 2026-12-15): the long press reboots the whole NBT, not just the service - nbt_reset asks the
+    // head unit's own diagnostic server (127.0.0.1:6801), no gateway needed
+    system("LD_LIBRARY_PATH=/opt/mm/lib:/opt/mm/lib/cinemo:/lib:/usr/lib /fs/ram3/nbt-aa-slot/nbt_reset >/fs/ram3/nbt-reboot.log 2>&1 &");
 }
 
 void telLongIfNeeded() {
