@@ -2346,7 +2346,10 @@ void onSource(const nbt::most::View& m, void*) {
     // first empties (s == -2), then the new source appears. Requiring s >= 0 here meant the arm NEVER fired in
     // any version. Any s != F3 (empty table included) is a switch-away; the session-end case is excluded by
     // sessionRunning() and the disarm logic.
-    if (prev == (int)g_auxSource && s != (int)g_auxSource &&
+    // CN (user 2026-12-15, reversing the 12-14 request): MODE only switches the audio source, the screen
+    // stays on CarPlay - the leave machinery is OFF. RT file leave-on-switch-on brings it back.
+    if (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/leave-on-switch-on", F_OK) == 0 &&
+        prev == (int)g_auxSource && s != (int)g_auxSource &&
         nowMs() - g_ourSourceRequestMs > 3000 && sessionRunning() &&
         access("/fs/ram3/nbt-aa-hidden", F_OK) != 0 &&
         access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/leave-on-switch-off", F_OK) != 0) {
@@ -2393,7 +2396,8 @@ void onSource(const nbt::most::View& m, void*) {
         // CN (user 2026-12-15): MODE back to CarPlay also brings its page back (key 65539 = the iPhone's
         // CarPlay home, cp_input.c) - without it the screen stayed on the radio / media menu half the time
         if (sessionRunning() && prev != -1 && prev != (int)g_auxSource &&
-            access("/fs/ram3/nbt-aa-hidden", F_OK) != 0) {
+            access("/fs/ram3/nbt-aa-hidden", F_OK) != 0 &&
+            access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/leave-on-switch-on", F_OK) == 0) {
             g_uiReturnAtMs = nowMs() + 800;
             modeDbg("UI return armed (+0.8s)");
         }
