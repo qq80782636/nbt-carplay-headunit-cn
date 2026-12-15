@@ -2208,6 +2208,7 @@ void callSourceIfNeeded(nbt::most::Client& most) {
 }
 
 long long g_leaveArmMs = 0;
+long long g_leaveMediaMs = 0;   // CN: MEDIA key due after the leave BACK (lands in multimedia)
 long long g_uiReturnAtMs = 0;   // CN: MODE back to CarPlay re-opens its page (main thread)
 long long g_resumeAtMs = 0;   // CN v23: armed source-return resume (onSource / resumeArmIfNeeded)
 int g_mmFb = 0xFC;   // CN v28: fallback byte the mm-menu BACK waits for (-1 in g_mediaKeyAtMs = armed)
@@ -2535,7 +2536,7 @@ void leaveOnSwitchIfNeeded() {
         return;
     }
     if (!sessionRunning() || g_lastSource == (int)g_auxSource || now - g_leaveArmMs > 8000) {
-        g_leaveArmMs = 0; g_leaveStage = 0;
+        g_leaveArmMs = 0; g_leaveStage = 0; g_leaveMediaMs = 0;
         return;
     }
     if (g_leaveStage == 0) {
@@ -2557,9 +2558,18 @@ void leaveOnSwitchIfNeeded() {
         return;
     }
     if (now - g_leaveStage < 300) return;
-    const int fd = open("/fs/ram3/nbt-aa-hmi-key", O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd >= 0) { if (write(fd, "02\n", 3) != 3) {} close(fd); }
-    printf("[Source] leaving the CarPlay page: BACK sent\n");
+    if (!g_leaveMediaMs) {
+        const int fd = open("/fs/ram3/nbt-aa-hmi-key", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (fd >= 0) { if (write(fd, "02\n", 3) != 3) {} close(fd); }
+        printf("[Source] leaving the CarPlay page: BACK sent\n");
+        g_leaveMediaMs = now + 700;   // CN (user 2026-12-15): then MEDIA, so the landing is the multimedia page, not ConnectedDrive
+        return;
+    }
+    if (now < g_leaveMediaMs) return;
+    const int fd2 = open("/fs/ram3/nbt-aa-hmi-key", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd2 >= 0) { if (write(fd2, "10\n", 3) != 3) {} close(fd2); }
+    printf("[Source] MEDIA after the leave: multimedia page up\n");
+    g_leaveMediaMs = 0;
     g_leaveArmMs = 0; g_leaveStage = 0;
 }
 void sourceGuardIfNeeded(nbt::most::Client& most) {
