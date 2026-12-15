@@ -1,79 +1,70 @@
-# 宝马 NBT 主机有线 CarPlay 中文增强版——全汉化 · 倒车花屏修复 · 快捷键定制
+# BMW NBT Wired CarPlay — Enhanced Edition
 
-> 适用于宝马原厂 **NBT 主机**（F系 iDrive，2013–2016，QNX 6.5 x86）的 CarPlay / Android Auto 增强包。
-> 基于 [valinet/nbt-android-auto](https://github.com/valinet/nbt-android-auto) 与 [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto) 深度定制，在一台 2017 款宝马 5 系（F18）上日常实车使用、逐项验证。
+[![中文](https://img.shields.io/badge/%F0%9F%87%A8%F0%9F%87%B3%20%E4%B8%AD%E6%96%87%E7%89%88-%E7%82%B9%E8%BF%99%E9%87%8C-red?style=for-the-badge)](README_CN.md) [![English](https://img.shields.io/badge/EN-English-blue?style=for-the-badge)](README.md)
 
-**不适用** NBT Evo、CIC 或更新款的 iDrive。
+> **Full Chinese localization · reverse-camera crash fix · custom key mapping** — a deeply customized CarPlay / Android Auto package for the original BMW **NBT head unit** (F-series iDrive, 2013–2016, QNX 6.5 x86).
+> Based on [valinet/nbt-android-auto](https://github.com/valinet/nbt-android-auto) and [JayJay3071/nbt-android-auto](https://github.com/JayJay3071/nbt-android-auto), daily-driven and car-verified item by item on a 2017 BMW 5-series (F18).
 
-## v2026.12.15（基于 valinet 12.14.48）亮点
+**Not for** NBT Evo, CIC, or newer iDrive systems.
 
-- **全中文界面**：高级设置、连接步数、音源选择全部汉化（中文资源已并入构建流程，不会再丢）
-- **哈曼卡顿 F3 八声道**：多媒体 + 互联驾驶双入口；F6 高保真双声道兜底（救刷完无声的车），音源页内直接切换，重启生效
-- **MODE 只切音源**：画面常驻 CarPlay，不再跳回原车界面
-- **方向盘滚轮全操控**：切歌 / 播放暂停 / 双击切换播放中与导航 / 长按接管 CarPlay 菜单
-- **中控 MENU 长按5秒重启车机**：断开、卡顿一键自救
-- **安装器新增**：备用重启（直连车机，不依赖网关）、车机缓存碎片一键清理
-- **无线 CarPlay 桥接方案**姊妹项目同步开源，上车自动回连
+## v2026.12.15 highlights (based on valinet 12.14.48)
 
-## 相比原版增强了什么
+- **Fully Chinese UI**: advanced settings, connection progress and audio-source picker all localized (CN resources merged into the build pipeline for good)
+- **Harman Kardon F3 8-channel**: entries in both Multimedia and ConnectedDrive; F6 hi-fi stereo as fallback for no-audio cars — switchable in settings, effective after reboot
+- **MODE switches audio source only**: the screen stays in CarPlay
+- **Steering-wheel roller control**: track switch / play-pause / double-click toggles Now Playing & Navigation / long press takes over the CarPlay menu
+- **Console MENU long-press 5s reboots the head unit**: one-key rescue for disconnects and freezes
+- **Installer additions**: fallback reboot (direct to head unit, no gateway needed) and one-click cache/fragment cleanup
+- Companion project: wireless CarPlay bridge, open source, auto-reconnect when you get in the car
 
-### 中文本地化（大陆用户重点）
-- **液晶仪表导航中文路名**：原车仪表显示 CarPlay 导航时，路名不再是问号或乱码——仪表的中文编码不是 UTF-8 而是 **UTF-16BE**，本项目已修正
-- **NBT 菜单汉化**：插件菜单界面中文化
-- **音量弹窗中文**：音量条上的"娱乐/电话"等标签中文显示
+## What is enhanced over upstream
 
-### 按键定制（实车验证）
-| 按键 | 操作 | 功能 |
+### Chinese localization (key for mainland users)
+- **Cluster navigation in Chinese**: road names on the instrument cluster no longer show as question marks or garbled text — the cluster expects **UTF-16BE**, not UTF-8, and this project fixes exactly that
+- **Chinese HMI menus**: the plugin menu interface is fully translated
+- **Chinese volume popup**: "Entertainment/Telephone" labels on the volume bar display in Chinese
+
+### Key customization (car-verified)
+| Key | Action | Function |
 |---|---|---|
-| 方向盘滚轮 | 上下滚动 | 切歌 |
-| 方向盘滚轮 | 单击 | 播放 / 暂停 |
-| 方向盘滚轮 | 双击 | 「播放中」与「导航」界面交替切换 |
-| 方向盘滚轮 | 长按 | 进入 CarPlay 主屏并接管菜单：滚动翻页、轻按确认，3秒无操作自动释放回归切歌 |
-| 方向盘语音键 | 短按 | 直接唤醒 Siri（原车语音已压制） |
-| 方向盘电话键 | 短按 | CarPlay 电话界面（通讯录/通话记录） |
-| 中控 MENU | 长按5秒 | 重启车机（救断开/卡顿） |
-| 中控 MODE | 短按 | 只切音源，画面常驻 CarPlay |
+| Steering-wheel roller | Scroll up/down | Track switch |
+| Steering-wheel roller | Single click | Play / pause |
+| Steering-wheel roller | Double click | Toggle "Now Playing" and "Navigation" |
+| Steering-wheel roller | Long press | Enter CarPlay home and take over the menu: scroll to navigate, click to confirm, auto-releases after 3s idle |
+| Steering-wheel voice | Short press | Siri directly (stock voice suppressed) |
+| Steering-wheel phone | Short press | CarPlay phone UI (contacts / recents) |
+| Console MENU | Long press 5s | Reboot the head unit (rescues disconnects/freezes) |
+| Console MODE | Short press | Switches audio source only — screen stays in CarPlay |
 
 
-### 稳定性修复（都是实车踩出来的坑）
-- **倒车花屏/重启根除**：原版保护只覆盖倒挡第 1 秒，倒车时间一长画面恢复输出就会撞崩窗口服务器。已改为倒挡全程 + 退出后 3 秒 + PDC 开启期间全程保护（实车连续倒车 20+ 次验证）
-- **音乐启动爆音/撕裂声修复**：合并 valinet 12.08 新音频架构 + 解码线程提权 + 300ms 缓冲
-- **切 App 音量忽大忽小修复**：过滤 iPhone 切换音频流时下发的音量突变指令
-- **MEDIA 键续播不暂停**：进"播放中"界面不再把正在放的歌暂停一遍
-- **滚轮多格识别**：快速拧滚轮时车机一次上报多个刻度（0x81/0x7d 等），原版直接丢弃导致"滚轮失灵"，已修正为逐格处理
+### Stability fixes (each one earned on a real car)
+- **Reverse-camera crash eliminated**: upstream protection only covered the first second of reverse; on longer reverses the restored video output crashes the window server. Now protected for the entire reverse + 3 s after exit + whenever PDC is active (verified with 20+ consecutive reverses)
+- **Startup audio crackle fix**: merges valinet's 12.08 audio architecture + decoder thread priority boost + 300 ms buffering
+- **Volume jump fix**: filters the abrupt volume commands the iPhone sends when switching audio streams
+- **MEDIA resume without pause**: entering "Now Playing" no longer pauses the playing track first
+- **Multi-detent roller decoding**: fast roller turns report multiple detents at once (0x81/0x7d etc.) which upstream discarded as "dead roller" — now handled step by step
 
-## 安装
+## Install
 
-### 前置条件
-1. **车机已解锁 SSH**——root 密码 `ts&SK412`（NBT 通用）。没解锁的自行解决（U盘免费解锁，教程里给了论坛原帖链接）；装过 JayJay/valinet 原版的 = 已解锁
-2. ENET 线直连笔记本，车机地址 `169.254.199.99`
-3. （多数车不需要）如装完菜单不显示 CarPlay 入口，再用 AiCoder或BimmerCode 给 HU_NBT 开通 `A4A_REMOTE_APPS`/`REMOTE_HMI`/`CONNECTED_DRIVE`——详见完整教程附录
+### Prerequisites
+1. **Head unit SSH unlocked** — root password `ts&SK412` (generic NBT). If you have flashed JayJay/valinet before, you are already unlocked
+2. ENET cable direct to laptop; head unit at `169.254.199.99`
+3. (Mostly unneeded) if the CarPlay menu entry doesn't appear after install, enable `A4A_REMOTE_APPS`/`REMOTE_HMI`/`CONNECTED_DRIVE` on HU_NBT with AiCoder or BimmerCode — see the full tutorial appendix
 
-**完整教程（从零到CarPlay）见 [完整教程.md](完整教程.md)**——root解锁、编码、安装、验证一条线。不会命令行可用 [AI安装提示词.md](AI安装提示词.md) 让AI代劳。
+**Full tutorial (zero to CarPlay): see [完整教程.md](完整教程.md)** — root unlock, coding, install, verification end to end. No command line? Use [AI安装提示词.md](AI安装提示词.md) and let AI do the work.
 
-### 步骤
-2. 下载 Release 里的 `NBT-CarPlay-CN-Installer-2026.12.15.exe`（Windows图形界面，双击即用；Mac/Linux用zip里的Python版）
-3. 运行安装器，输入 root 密码 `ts&SK412`，全自动安装
-4. 安装器会自动重启 HMI。**绝对不要在车机上运行 `/sbin/shutdown`**，会导致主机锁死只能断电瓶！
+### Steps
+1. Download `NBT-CarPlay-CN-Installer-2026.12.15.exe` from Releases (Windows GUI, double-click; Mac/Linux use the Python version in the zip)
+2. Run the installer, enter root password `ts&SK412`, fully automatic
+3. The installer restarts the HMI automatically. **NEVER run `/sbin/shutdown` on the head unit** — it bricks the unit until you disconnect the battery!
 
+### Wired or wireless?
+This project gives you **wired CarPlay** (iPhone on a cable). For **wireless CarPlay** (automatic connection when you get in), pair it with the wireless bridge board — open source image at the sister project: [nbt-carplay-wireless-bridge](https://github.com/qq80782636/nbt-carplay-wireless-bridge)
 
-### 有线还是无线？
-本项目装完是**有线 CarPlay**（iPhone插数据线）。想要**无线 CarPlay**（上车自动连）需配合无线桥接板，开源镜像见姊妹项目：[nbt-carplay-wireless-bridge](https://github.com/qq80782636/nbt-carplay-wireless-bridge)
+## Disclaimer
+- Flash at your own risk. Tested on two cars only (F18 verified, developer's F30/F07)
+- Not affiliated with BMW Group or BlackBerry in any way
 
-## 免责声明
-- 刷机有风险，操作需自担。仅在两台车上测试过（F18 实测，开发者 F30/F07）
-- 本项目与宝马集团、黑莓公司无任何关联
-
-## 致谢
-- **Valentin Radu (valinet)** — 原版项目的几乎所有核心工作
-- **JayJay3071** — 整合与安装器
-
----
-
-# BMW NBT CarPlay — Chinese Enhanced Edition
-
-A deeply customized build of [valinet/nbt-android-auto](https://github.com/valinet/nbt-android-auto) for the original BMW NBT head unit (F-series iDrive, QNX 6.5 x86), daily-driven and car-verified on a 2017 BMW 5-series (F18).
-
-**Enhancements over upstream:** UTF-16BE cluster navigation text (fixes garbled Chinese road names), Chinese HMI menus, remappable console/steering-wheel keys (short/long press), reverse-camera crash fix, audio crackle fix, volume-jump filter, multi-detent roller decoding, and 2-second key debounce. See the Chinese section above for the full feature table.
-
-**Install:** flash upstream JayJay3071 first, then overwrite the three binaries in `/var/opt/hmi/data/rw/NbtAndroidAutoRT/`, reset via diagnostics — **never `/sbin/shutdown`**.
+## Credits
+- **Valentin Radu (valinet)** — virtually all core work of the original project
+- **JayJay3071** — integration and installer
