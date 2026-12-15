@@ -13,6 +13,12 @@ output.mkdir(parents=True, exist_ok=True)
 for name in ('NbtAndroidAuto.xml', 'NbtAndroidAuto.manifest'):
     ET.parse(source / name)
     shutil.copyfile(source / name, output / name)
+# CN (user 2026-12-15): the translated XML, kept as NbtAndroidAuto.cn.xml next to the upstream one, replaces it in
+# every build - a payload with the upstream XML showed the settings half in English (car 2026-12-15)
+cnxml = source / 'NbtAndroidAuto.cn.xml'
+if cnxml.exists():
+    ET.parse(cnxml)
+    shutil.copyfile(cnxml, output / 'NbtAndroidAuto.xml')
 # keep every line short: the page shows about 25 characters per line (car 2026-11-08)
 GERMAN = {
     1: 'CarPlay / Android Auto',

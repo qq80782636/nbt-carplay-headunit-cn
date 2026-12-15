@@ -1904,12 +1904,39 @@ void voiceResume(const char* why) {
     if (play && !noPlayInCall("VOICE_RESUME")) { wheelKeyLine(85, 1, "VOICE_RESUME"); wheelKeyLine(85, 0, "VOICE_RESUME"); }
 }
 
+// CN (user 2026-12-15): the short press is Siri now, so iDrive's own voice control must not hear the button.
+// Right after the press we inject three fake cancel frames (fkt 0x512, data 3) as if from the wheel itself -
+// iDrive drops the press as cancelled (the trick of the 12.12-era builds, memory note 2026-12-08).
+uint16_t g_voiceSrc = 0, g_voiceDst = 0;
+uint8_t g_voiceFb = 0x15, g_voiceInst = 0x02, g_voiceOp = 0xC;
+int g_voiceCancelStage = 0;      // frames still owed to iDrive (main thread, one per loop)
+long long g_voiceCancelMs = 0;
+
+void voiceCancelIfNeeded(nbt::most::Client& most) {
+    if (!g_voiceCancelStage || nowMs() < g_voiceCancelMs) return;
+    if (!g_voiceSrc || !g_voiceDst) { g_voiceCancelStage = 0; return; }
+    nbt::most::Msg m;
+    m.txType = 0; m.varTag = 1; m.varVal = 0;
+    m.dst = g_voiceDst; m.src = g_voiceSrc; m.fblock = g_voiceFb; m.inst = g_voiceInst;
+    m.fkt = 0x512; m.opType = g_voiceOp; m.hdrTag = 0xFFFFu;
+    const uint8_t d[1] = { 0x03 };
+    m.data.assign(d, d + 1);
+    most.send(m);
+    --g_voiceCancelStage;
+    g_voiceCancelMs = nowMs() + 30;
+    if (!g_voiceCancelStage) printf("[Voice] 3 fake cancel frames to iDrive (BMW voice suppressed)\n");
+}
+
 void onVoiceButton(const nbt::most::View& m) {
     if (m.len < 1) return;
     const uint8_t v = m.data[0];
     const long long t = nowMs();
     if (v == 1) {                                  // pressed (copies for the other receivers: already held)
-        if (!g_voiceHeld) { g_voiceHeld = true; g_voiceDownMs = t; }
+        if (!g_voiceHeld) {
+            g_voiceHeld = true; g_voiceDownMs = t;
+            g_voiceSrc = m.src; g_voiceDst = m.dst; g_voiceFb = m.fblock; g_voiceInst = m.inst; g_voiceOp = m.op;
+            if (sessionRunning()) { g_voiceCancelStage = 3; g_voiceCancelMs = t; }   // CN: hide the press from iDrive
+        }
         return;
     }
     if ((v != 0 && v != 3) || !g_voiceHeld) return; // 2 ignored; a release copy after the first one
@@ -2178,6 +2205,7 @@ void callSourceIfNeeded(nbt::most::Client& most) {
 }
 
 long long g_leaveArmMs = 0;
+long long g_uiReturnAtMs = 0;   // CN: MODE back to CarPlay re-opens its page (main thread)
 long long g_resumeAtMs = 0;   // CN v23: armed source-return resume (onSource / resumeArmIfNeeded)
 int g_mmFb = 0xFC;   // CN v28: fallback byte the mm-menu BACK waits for (-1 in g_mediaKeyAtMs = armed)
 long long g_mediaKeyAtMs = 0;   // CN v28: 0 idle, -1 armed (waiting for the collection in the table), >0 fire at
@@ -2340,6 +2368,7 @@ void onSource(const nbt::most::View& m, void*) {
         pthread_mutex_lock(&g_auxMx);
         if (paused) { g_wePaused = true; g_auxLeftMs = nowMs(); }
         g_resumeAtMs = 0;   // a leave cancels any armed resume
+        g_uiReturnAtMs = 0; // and any armed page return
         pthread_mutex_unlock(&g_auxMx);
         printf("[Source] Android Auto source %02X left, phone media state %d\n", g_auxSource, st);
         { char b[96]; snprintf(b, sizeof b, "SRC left prev=%02X s=%d st=%d paused=%d sess=%d", prev, s, st, (int)paused, (int)sessionRunning()); modeDbg(b); }
@@ -2355,6 +2384,13 @@ void onSource(const nbt::most::View& m, void*) {
         }
     } else if (s == (int)g_auxSource) {
         { char b[80]; snprintf(b, sizeof b, "SRC back prev=%02X s=%d", prev, s); modeDbg(b); }
+        // CN (user 2026-12-15): MODE back to CarPlay also brings its page back (key 65539 = the iPhone's
+        // CarPlay home, cp_input.c) - without it the screen stayed on the radio / media menu half the time
+        if (sessionRunning() && prev != -1 && prev != (int)g_auxSource &&
+            access("/fs/ram3/nbt-aa-hidden", F_OK) != 0) {
+            g_uiReturnAtMs = nowMs() + 800;
+            modeDbg("UI return armed (+0.8s)");
+        }
         // CN v23: don't resume at once - the source table flickers F3 back for a moment in the middle of a
         // switch-AWAY (car log 2026-12-11). Arm the resume: resumeArmIfNeeded fires it only if the source is
         // still ours 2 s later; a leave before then cancels the arm. g_wePaused clears when the resume fires.
@@ -2362,6 +2398,15 @@ void onSource(const nbt::most::View& m, void*) {
         if (g_wePaused) { g_resumeAtMs = nowMs() + 400; modeDbg("RESUME armed (+0.4s stable)"); }
         pthread_mutex_unlock(&g_auxMx);
     }
+}
+
+void uiReturnIfNeeded() {
+    if (!g_uiReturnAtMs) return;
+    if (nowMs() < g_uiReturnAtMs) return;
+    g_uiReturnAtMs = 0;
+    if (!sessionRunning() || g_lastSource != (int)g_auxSource) return;
+    printf("[Source] back on CarPlay: re-opening its page (home)\n");
+    wheelKeyLine(65539, 1, "MODE_BACK_UI"); wheelKeyLine(65539, 0, "MODE_BACK_UI");
 }
 
 // --- AUX source through a favourite button (see the header) ---
@@ -3232,7 +3277,9 @@ void onKnob(const nbt::car::CcsEvent& ev, void*) {
         }
         pthread_mutex_unlock(&g_backMx);
     }
-    if (!ev.keycode && ev.kind == 1 && !ev.down && !strcmp(ev.what, "MENU")) {   // MENU released: iDrive's MENU may go
+    if (!ev.keycode && ev.kind == 1 && !ev.down && !strcmp(ev.what, "MENU") && !ownKey(ev)) {   // MENU released: iDrive's MENU may go
+        // CN (car 2026-12-15): the own-key guard here too - the rekey at 3 s sends a press+release pair, and
+        // its RELEASE killed the driver's 5 s long-press timer before it could ever fire
         pthread_mutex_lock(&g_backMx);
         g_menuHeld = false;
         pthread_mutex_unlock(&g_backMx);
@@ -4194,7 +4241,7 @@ int main(int argc, char** argv) {
         if (!trace) resumeBackIfNeeded(most);
         if (!trace) oemIfNeeded(most);
         if (!trace) tuiKeysIfNeeded(most);
-        if (!trace) { wheelLongIfNeeded(); mediaLongIfNeeded(); telLongIfNeeded(); menuLongIfNeeded(); sourceGuardIfNeeded(most); leaveOnSwitchIfNeeded(); resumeArmIfNeeded(most); mmMenuIfNeeded(most); sourceFallIfNeeded(most); tripIfNeeded(most); kl::step(most); }
+        if (!trace) { wheelLongIfNeeded(); mediaLongIfNeeded(); telLongIfNeeded(); menuLongIfNeeded(); voiceCancelIfNeeded(most); sourceGuardIfNeeded(most); leaveOnSwitchIfNeeded(); uiReturnIfNeeded(); resumeArmIfNeeded(most); mmMenuIfNeeded(most); sourceFallIfNeeded(most); tripIfNeeded(most); kl::step(most); }
         if (!trace) promptRouteIfNeeded(most);
         if (!trace) btAudioIfNeeded(most);
         if (!trace && g_btAudio) btEnsureIfNeeded(most);
