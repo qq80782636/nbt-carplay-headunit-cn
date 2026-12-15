@@ -293,6 +293,12 @@ T = {
         '正在直连车机 %s 发送重启指令（绕过网关） ...'),
     'credits': ('Credits / Lizenzen',
         '致谢 / 许可'),
+    'clean': ('Cache und Reste loeschen',
+        '一键清理缓存碎片'),
+    'confirm_clean': ('Wirklich die Laufzeit-Dateien und Logs auf dem NBT loeschen? Einstellungen bleiben.',
+        '确定清理车机里的运行时碎片、老日志和残留状态吗？（设置和槽位文件保留，清完建议重启一次）'),
+    'done_clean': ('Cache geloescht. Ein Neustart ist empfohlen.',
+        '清理完成。建议点「重启NBT」让车机干净启动一次。'),
 }
 
 
@@ -643,6 +649,25 @@ def uninstall(nbt, log, root=''):
     log(tr('done_uninstall'))
 
 
+def clean(nbt, log, root=''):
+    """CN (user 2026-12-15): one-click cleanup of runtime debris - stale state/flag files, rotated logs, core
+    dumps, leftovers of older installs. Settings (NbtAndroidAutoRT) and the slots stay. Reboot advised."""
+    targets = [
+        '/fs/ram3/nbt-aa-hidden', '/fs/ram3/nbt-aa-leave', '/fs/ram3/nbt-aa-tuikey', '/fs/ram3/nbt-aa-rekey',
+        '/fs/ram3/nbt-aa-show', '/fs/ram3/nbt-aa-oem', '/fs/ram3/nbt-cp-ui', '/fs/ram3/nbt-aa-phone-back',
+        '/fs/ram3/nbt-aa-native/knob.log', '/fs/ram3/nbt-aa-native/carplay-0.log', '/fs/ram3/nbt-aa-native/carplay-1.log',
+        '/fs/ram3/nbt-aa-native/carplay-2.log', '/fs/ram3/nbt-aa-native/carplay-3.log',
+        '/fs/ram3/nbt-aa-native/aa-proxy.log', '/fs/ram3/nbt-aa-native/core', '/fs/ram3/core',
+    ]
+    for path in targets:
+        nbt.run('rm -f %s 2>/dev/null; echo done' % path, timeout=10, check=False)
+    log('运行碎片已清：隐藏/离开/重发等状态标志、滚动日志、崩溃转储')
+    # leftovers of very old (pre-slot) installs: the plugin folder copies outside the slots
+    nbt.run('rm -rf /var/opt/hmi/data/rw/NbtAndroidAuto/nbt-aa-native-old /var/opt/hmi/data/rw/NbtAndroidAuto/*.bak 2>/dev/null; echo done', timeout=10, check=False)
+    nbt.run('ls /var/opt/hmi/data/rw/NbtAndroidAutoRT 2>/dev/null | head -30', timeout=10, check=False)
+    log(tr('done_clean'))
+
+
 def newest_logs(names, kind, count=2):
     """The count newest session logs of a kind among names: <kind>-<session>.log, the session counting up."""
     found = sorted((int(n[len(kind) + 1:-4]), n) for n in names
@@ -990,6 +1015,8 @@ def run_gui(args):
                     save_logs(nbt, log, extra, args.root)
                 elif action == 'install':
                     install(nbt, log, args.root, slot=slot)
+                elif action == 'clean':
+                    clean(nbt, log, args.root)
                 else:
                     uninstall(nbt, log, args.root)
             except InstallError as exc:
@@ -1065,9 +1092,13 @@ def run_gui(args):
 
         threading.Thread(target=work, daemon=True).start()
 
+    def do_clean():
+        if messagebox.askyesno(APP_NAME, tr('confirm_clean')):
+            start('clean')
+
     for column, (key, command) in enumerate([('install', lambda: start('install')), ('uninstall', do_uninstall),
                                              ('logs', do_logs), ('reboot', do_reboot),
-                                             ('restart_direct', do_restart_direct),
+                                             ('restart_direct', do_restart_direct), ('clean', do_clean),
                                              ('credits', lambda: log(credits_text()))]):
         button = ttk.Button(buttons, text=tr(key), command=command)
         button.grid(row=0, column=column, padx=(0, 8))
