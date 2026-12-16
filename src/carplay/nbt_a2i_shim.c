@@ -682,14 +682,18 @@ static void* feeder(void* arg)
 {
     (void)arg;
     for (;;) {
-        int i, wrote = 0;
+        int i, wrote = 0, feeding = 0;
         pthread_mutex_lock(&g_m);
         for (i = 0; i < 8; ++i)
-            if (g_out[i].h && r_buffer && r_write && r_notification && r_start)
+            if (g_out[i].h && r_buffer && r_write && r_notification && r_start) {
                 wrote |= feed(&g_out[i]);
+                feeding |= g_out[i].feeding;
+            }
         pthread_mutex_unlock(&g_m);
+        /* CN 2026-12-15 (ghreyy59, valinet PR 25): 1 ms only while feeding; otherwise 20 ms — at 1 ms the thread woke
+           natp ~1000 times a second with no CarPlay call at all */
         if (!wrote)
-            usleep(1000);
+            usleep(feeding ? 1000 : 20000);
     }
     return 0;
 }

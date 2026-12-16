@@ -7,14 +7,19 @@
 
 **Not for** NBT Evo, CIC, or newer iDrive systems.
 
-## v2026.12.15 highlights (based on valinet 12.14.48)
+## v2026.12.16 highlights (based on valinet 12.14.48)
 
-- **Fully Chinese UI**: advanced settings, connection progress and audio-source picker all localized (CN resources merged into the build pipeline for good)
-- **Harman Kardon F3 8-channel**: entries in both Multimedia and ConnectedDrive; F6 hi-fi stereo as fallback for no-audio cars — switchable in settings, effective after reboot
+- **CarPlay waiting page at boot**: cold boot lands on the CarPlay entry page with or without a phone - no manual navigation
+- **Cold-boot black screen / no auto-show fix**: the early focus grab dropped by iDrive is re-armed instead of lost
+- **iDrive knob tilt controls CarPlay**: push the knob up/down/left/right as directional keys (full ±127 travel, car-verified)
+- **Disconnect means disconnect**: unplugging no longer jumps to the music collection - returns to the CarPlay waiting page
+- **BMW icon exits to the iDrive main menu**: fixed landing page instead of a random one
+- **500 mA charging option**: for cars that drop the connection seconds after connecting - tick it in Advanced and reboot
+- **Fully Chinese UI**: advanced settings, connection progress and audio-source picker all localized
+- **Harman Kardon F3 8-channel**: entries in both Multimedia and ConnectedDrive; F6 hi-fi stereo as fallback for no-audio cars
 - **MODE switches audio source only**: the screen stays in CarPlay
 - **Steering-wheel roller control**: track switch / play-pause / double-click toggles Now Playing & Navigation / long press takes over the CarPlay menu
 - **Console MENU long-press 5s reboots the head unit**: one-key rescue for disconnects and freezes
-- **Installer additions**: fallback reboot (direct to head unit, no gateway needed) and one-click cache/fragment cleanup
 - Companion project: wireless CarPlay bridge, open source, auto-reconnect when you get in the car
 
 ## What is enhanced over upstream
@@ -35,6 +40,7 @@
 | Steering-wheel phone | Short press | CarPlay phone UI (contacts / recents) |
 | Console MENU | Long press 5s | Reboot the head unit (rescues disconnects/freezes) |
 | Console MODE | Short press | Switches audio source only — screen stays in CarPlay |
+| Console knob | Tilt up/down/left/right | CarPlay menu directional control |
 
 
 ### Stability fixes (each one earned on a real car)
@@ -54,7 +60,7 @@
 **Full tutorial (zero to CarPlay): see [完整教程.md](完整教程.md)** — root unlock, coding, install, verification end to end. No command line? Use [AI安装提示词.md](AI安装提示词.md) and let AI do the work.
 
 ### Steps
-1. Download `NBT-CarPlay-CN-Installer-2026.12.15.exe` from Releases (Windows GUI, double-click; Mac/Linux use the Python version in the zip)
+1. Download `NBT-CarPlay-CN-Installer-2026.12.16.exe` from Releases (Windows GUI, double-click; Mac/Linux use the Python version in the zip)
 2. Run the installer, enter root password `ts&SK412`, fully automatic
 3. The installer restarts the HMI automatically. **NEVER run `/sbin/shutdown` on the head unit** — it bricks the unit until you disconnect the battery!
 

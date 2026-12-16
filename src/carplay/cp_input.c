@@ -87,7 +87,9 @@ static void line(const char* l)
     case 21:
     case 22:
         if (value) {
-            knob(code == 21 ? -1 : code == 22 ? 1 : 0, code == 19 ? -1 : code == 20 ? 1 : 0, 0);
+            /* CN 2026-12-16 (car-verified upstream flaw): +/-1 of the +/-127 range is below the iPhone's
+             * deflection threshold - the tilt did nothing at all. Full scale, as a real joystick's. */
+            knob(code == 21 ? -127 : code == 22 ? 127 : 0, code == 19 ? -127 : code == 20 ? 127 : 0, 0);
             knob(0, 0, 0);
         }
         break;

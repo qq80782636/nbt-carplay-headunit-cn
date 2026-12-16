@@ -354,7 +354,10 @@ static void start_control(struct link* l)
     unsigned char b[512], g[64];
     unsigned at, gn;
     if (!l->cp->wireless) {
-        at = prm_u16(b, 0, 0, 1000);   /* 1000 mA for the iPhone */
+        /* CN 2026-12-15: 500 mA instead of 1 A when RT file charge500 exists (Jay #157/#162: some cars drop the
+           connection when the iPhone starts drawing 1 A) */
+        const unsigned ma = access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/charge500", F_OK) == 0 ? 500 : 1000;
+        at = prm_u16(b, 0, 0, ma);
         at = prm_u8(b, at, 1, 1);      /* charging */
         csm_send(l, 0xae03, b, at);
     }

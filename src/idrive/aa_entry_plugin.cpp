@@ -267,13 +267,13 @@ const unsigned kFavFirstButton=845;   // greyed out while "Always maintain telep
 enum Flag { kFlagGate, kFlagSplit, kFlagBackOff, kFlagPanelAuto, kFlagLarge, kFlagSw, kFlag30, kFlagFps, kFlagNoVolume,
             kFlagDebug, kFlagRestoreSource, kFlagAltOverlay, kFlagRounded, kFlagBtOn, kFlagTelCp, kFlagFavFirst,
             kFlagNavPhone, kFlagBmwFav8, kFlagResumeOff, kFlagVoiceOff, kFlagMediaPhone, kFlagSessionLogs,
-            kFlagResumeBackOff, kFlagPromptsMute, kFlags };
+            kFlagResumeBackOff, kFlagPromptsMute, kFlagCharge500, kFlags };
 const char* const kFlagFile[kFlags]={"gate-on","split800","hold-back-off","panel-at-start","decoder.panelsize","decoder.sw",
                                      "decoder.30fps","decoder.showfps","decoder.novolume","decoder.debuginteraction",
-                                     "restore-source-off","decoder.altoverlay","carplay.rounded","maintain-bt-on",
+                                     "restore-source-on","decoder.altoverlay","carplay.rounded","maintain-bt-on",
                                      "tel-to-carplay","favourites-first","nav-to-phone","bmw-to-fav8","resume-off",
                                      "voice-off","media-to-phone","session-logs","resume-back-off",
-                                     "prompts-mute"};
+                                     "prompts-mute","charge500"};
 // the files "Reset values" removes besides kFlagFile (older settings; maintain-bt-off: Maintain Bluetooth until
 // 2026-12-03, when it was on by default; call-to-carplay: "CALL to CarPlay when BT off" until 2026-12-03;
 // decoder.panelpage2: the overlay's "Vehicle" page kept by the cluster's overlay menu, nbt_knob;
@@ -303,12 +303,13 @@ struct Box { unsigned action,model; Flag flag; bool tickedWhenSet; };
 const Box kBoxes[]={{702,790,kFlagGate,false},{711,792,kFlagSplit,false},{712,793,kFlagBackOff,false},
                     {713,794,kFlagPanelAuto,true},{714,795,kFlagLarge,true},{721,796,kFlagSw,true},
                     {722,797,kFlag30,true},{723,798,kFlagFps,true},{724,799,kFlagNoVolume,false},
-                    {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,false},
+                    {725,789,kFlagDebug,true},{733,786,kFlagRestoreSource,true},
                     {736,788,kFlagRounded,true},{737,780,kFlagBtOn,true},{738,781,kFlagTelCp,true},
                     {739,782,kFlagFavFirst,true},{740,783,kFlagNavPhone,true},{741,784,kFlagBmwFav8,true},
                     {903,904,kFlagResumeOff,false},{906,907,kFlagVoiceOff,false},{996,997,kFlagMediaPhone,true},
                     {1092,1093,kFlagSessionLogs,true},{1108,1109,kFlagResumeBackOff,false},
-                    {1115,1116,kFlagPromptsMute,true}};
+                    {1115,1116,kFlagPromptsMute,true},
+                    {1130,1131,kFlagCharge500,true}};
 const int kBoxCount=sizeof(kBoxes)/sizeof(kBoxes[0]);
 // The selection pages (user 2026-12-06): a row in Advanced, its text by the choice ("Driver side: Automatic"), opens a
 // page of radiobuttons (iDrive's one-of-many look: a checkmark, no box; the checkbox class underneath, so the plugin
@@ -1573,6 +1574,49 @@ void TargetPoll::run() {
     // reached, show the picture without requiring another focus change or show request.
     if(running&&e->holdFocused()&&!g_pdcActive&&access(kHidden,F_OK)==0&&!bootPictureBlocked()&&unlink(kHidden)==0)
         plog("decoder boot delay over: picture shown on the connecting page",0);
+    // CN fix 2026-12-15 (user: no auto-show at boot on every flashed car): the early progress-page show consumes
+    // the request file while iDrive's boot may still drop the focus grab - the request is gone and nothing ever
+    // retries. The moment the decoder's window opens, if the picture is still hidden and our page has no focus,
+    // re-arm the request once; the consumption below then runs the full grab+show with the HMI long since up.
+    {
+        static bool bootRearmed=false;
+        if(running&&!bootRearmed&&!g_pdcActive&&!bootPictureBlocked()&&access(kHidden,F_OK)==0&&
+           !e->holdFocused()&&access(kShowRequest,F_OK)!=0){
+            bootRearmed=true;
+            const int rfd=open(kShowRequest,O_WRONLY|O_CREAT|O_TRUNC,0644);
+            if(rfd>=0){if(write(rfd,"prog",4)<0){}close(rfd);}
+            plog("boot window open, page not focused: show request re-armed (the early grab was dropped)",0);
+        }
+    }
+    // CN 2026-12-16 (user): cold boot lands directly on the CarPlay entry page - with or without a phone.
+    // The "back" request shows the status page even while no session runs. Re-armed every 3 s: iDrive's boot
+    // may drop an early grab, and a consumed request is gone otherwise. Ends when a session starts (the normal
+    // flow takes over), when the driver touched iDrive, or at the end of the boot window.
+    {
+        static long long bootWaitArmMs=0;
+        static bool bootWaitOver=false;
+        if(!bootWaitOver){
+            struct timespec bup; clock_gettime(CLOCK_MONOTONIC,&bup);
+            if(running||access(kLeave,F_OK)==0||bup.tv_sec>90)bootWaitOver=true;
+            else if(bup.tv_sec>=12&&!g_pdcActive&&access(kShowRequest,F_OK)!=0&&now_ms()-bootWaitArmMs>=3000){
+                bootWaitArmMs=now_ms();
+                const int bfd=open(kShowRequest,O_WRONLY|O_CREAT|O_TRUNC,0644);
+                if(bfd>=0){if(write(bfd,"back",4)<0){}close(bfd);}
+                plog("boot waiting page: show request armed",(int)bup.tv_sec);
+            }
+        }
+    }
+    // CN 2026-12-16 (user): a session that ends drops back to the CarPlay entry page by itself - the same
+    // waiting page as at boot. Not when the driver left for iDrive meanwhile (his leave flag is up).
+    {
+        static bool wasRunning=false;
+        if(wasRunning&&!running&&!g_pdcActive&&access(kLeave,F_OK)!=0&&access(kShowRequest,F_OK)!=0){
+            const int dfd=open(kShowRequest,O_WRONLY|O_CREAT|O_TRUNC,0644);
+            if(dfd>=0){if(write(dfd,"back",4)<0){}close(dfd);}
+            plog("session ended: waiting page show request armed",0);
+        }
+        wasRunning=running;
+    }
     {
         const unsigned title=g_phoneKind==2?kTxtTitleCarPlay:g_phoneKind==1?kTxtTitleAndroid:kTxtTitleAny;
         if(title!=e->shownTitle){

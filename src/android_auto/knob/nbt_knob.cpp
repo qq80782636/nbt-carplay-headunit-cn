@@ -102,6 +102,7 @@
 #include "kombi_list.hpp"
 #include "car/ccs_config.hpp"
 #include "car/ccs_input.hpp"
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -470,25 +471,102 @@ long long g_lastPauseKeyMs = -100000; // CN debounce: the last play/pause toggle
 long long g_redirectSrcOursMs = -100000;
 pthread_mutex_t g_auxMx = PTHREAD_MUTEX_INITIALIZER;
 
-bool sessionRunning() {
-    char buf[160];
-    FILE* f = fopen("/fs/ram3/nbt-aa-state", "r");
-    if (!f) return false;
-    const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-    buf[n] = 0;
-    return strstr(buf, "state=running") != 0;
+// CN 2026-12-15 (ghreyy59's idea, valinet PR 25): native_service's state file read at most once per 100 ms for all
+// its readers — before, its ~40 callers opened it 100-160 times a second, each an open + read + close on /fs/ram3.
+// It changes only when a session's state does (native_service rewrites it every 2 s anyway).
+pthread_mutex_t g_stateMx = PTHREAD_MUTEX_INITIALIZER;
+char g_stateBuf[160];
+long long g_stateReadMs = -1000;
+
+void stateRead() {   // under g_stateMx
+    const long long now = nowMs();
+    if (now - g_stateReadMs < 100) return;
+    g_stateReadMs = now;
+    size_t n = 0;
+    if (FILE* f = fopen("/fs/ram3/nbt-aa-state", "r")) {
+        n = fread(g_stateBuf, 1, sizeof(g_stateBuf) - 1, f);
+        fclose(f);
+    }
+    g_stateBuf[n] = 0;
 }
 
+bool stateHas(const char* what) {
+    pthread_mutex_lock(&g_stateMx);
+    stateRead();
+    const bool has = strstr(g_stateBuf, what) != 0;
+    pthread_mutex_unlock(&g_stateMx);
+    return has;
+}
+
+bool sessionRunning() { return stateHas("state=running"); }
+
 // the session is CarPlay's (native_service's kind= line)
-bool carPlaySession() {
-    char buf[160];
-    FILE* f = fopen("/fs/ram3/nbt-aa-state", "r");
-    if (!f) return false;
-    const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-    buf[n] = 0;
-    return strstr(buf, "kind=carplay") != 0;
+bool carPlaySession() { return stateHas("kind=carplay"); }
+
+void stateText(char* out, size_t size) {   // the whole file, as stateHas sees it (CN 2026-12-15, PR 25)
+    pthread_mutex_lock(&g_stateMx);
+    stateRead();
+    snprintf(out, size, "%s", g_stateBuf);
+    pthread_mutex_unlock(&g_stateMx);
+}
+
+// CN 2026-12-15 (ghreyy59, valinet PR 25): the flag files in /fs/ram3 that the main loop looks at on every pass — one
+// read of the directory per 20 ms instead of ~300 lookups a second by path (those cost devb-ram and procnto twice
+// nbt_knob's own CPU). A flag whose answer differs from its last one is looked up by its path before the change
+// counts, so an entry missed in a read never makes a false transition. Our own writes call flagsChanged().
+pthread_mutex_t g_flagsMx = PTHREAD_MUTEX_INITIALIZER;
+long long g_flagsReadMs = -1000;
+bool g_flagsOk = false;          // the read got the whole directory
+char g_flagsNames[4096];         // "\n<name>\n<name>\n..."
+struct FlagLast { const char* path; bool has; };
+FlagLast g_flagsLast[16];
+int g_flagsLastN = 0;
+
+void flagsChanged() {
+    pthread_mutex_lock(&g_flagsMx);
+    g_flagsReadMs = -1000;
+    pthread_mutex_unlock(&g_flagsMx);
+}
+
+bool flagHas(const char* path) {   // path: /fs/ram3/<name>
+    if (strncmp(path, "/fs/ram3/", 9) != 0) return access(path, F_OK) == 0;
+    pthread_mutex_lock(&g_flagsMx);
+    const long long now = nowMs();
+    if (now - g_flagsReadMs >= 20) {
+        g_flagsReadMs = now;
+        g_flagsOk = false;
+        if (DIR* d = opendir("/fs/ram3")) {
+            size_t used = 0;
+            g_flagsNames[used++] = '\n';
+            g_flagsOk = true;
+            while (struct dirent* e = readdir(d)) {
+                const size_t n = strlen(e->d_name);
+                if (used + n + 2 > sizeof(g_flagsNames)) { g_flagsOk = false; break; }   // too many: by path
+                memcpy(g_flagsNames + used, e->d_name, n);
+                used += n;
+                g_flagsNames[used++] = '\n';
+            }
+            g_flagsNames[used] = 0;
+            closedir(d);
+        }
+    }
+    bool has;
+    if (!g_flagsOk) has = access(path, F_OK) == 0;
+    else {
+        char key[80];
+        snprintf(key, sizeof(key), "\n%s\n", path + 9);
+        has = strstr(g_flagsNames, key) != 0;
+        int i = 0;
+        while (i < g_flagsLastN && strcmp(g_flagsLast[i].path, path) != 0) ++i;
+        if (i == g_flagsLastN || g_flagsLast[i].has != has) has = access(path, F_OK) == 0;   // a change: by path
+        if (i == g_flagsLastN && i < (int)(sizeof(g_flagsLast) / sizeof(g_flagsLast[0]))) {
+            g_flagsLast[i].path = path;
+            ++g_flagsLastN;
+        }
+        if (i < g_flagsLastN) g_flagsLast[i].has = has;
+    }
+    pthread_mutex_unlock(&g_flagsMx);
+    return has;
 }
 
 int mediaState() {   // 2 = playing, 3 = paused, 0 = unknown
@@ -625,14 +703,14 @@ void promptRouteIfNeeded(nbt::most::Client& most) {
     const long long now = nowMs();
     if (now < g_promptNext) return;
     g_promptNext = now + 50;
-    const bool voice = (access(kVoice, F_OK) == 0 || access(kMicOpen, F_OK) == 0) && g_lastSource >= 0 &&
+    const bool voice = (flagHas(kVoice) || flagHas(kMicOpen)) && g_lastSource >= 0 &&
                        g_lastSource != (int)g_auxSource && sessionRunning();
     if (voice != g_voiceMute) {
         g_voiceMute = voice;
         if (voice) printf("[Prompt] Google Assistant while the source is %02X: mute it (%02X)\n", g_lastSource, g_promptConn);
         else printf("[Prompt] Google Assistant over\n");
     }
-    const bool want = (access(kPromptReq, F_OK) == 0 || voice) && sessionRunning();
+    const bool want = (flagHas(kPromptReq) || voice) && sessionRunning();
     if (want && !g_promptBuilt) {
         unlink(kPromptReady);
         g_promptHandle = connectionCmd(most, 0x053, g_promptConn);
@@ -1472,7 +1550,7 @@ void hfRemove(const char* why) {
 // main thread, every loop
 void siriMicIfNeeded() {
     if (!g_siriPrepro) return;
-    const bool want = access(kSiriMicWant, F_OK) == 0, conn = g_bmwMicBusy, call = access(kPhoneCall, F_OK) == 0;
+    const bool want = flagHas(kSiriMicWant), conn = g_bmwMicBusy, call = flagHas(kPhoneCall);
     const bool busy = conn || call;
     const long long now = nowMs();
     if (g_hfActive) {
@@ -2092,6 +2170,14 @@ void onTelephone(const nbt::most::View& m, void*) {
 }
 // main thread: subscribe to 50/01..02 PhoneConnectionStatus on link up (and poll every 10 s while TEL forwarding is on
 // during a session as a fallback if 50/xx does not push notifications), keeping g_telLive fresh without touching g_telConn
+// CN 2026-12-15 (ghreyy59, PR 25): kTelToCp is a setting — look at it once a second, not on every pass
+// (~20 lookups a second on the settings disk before).
+bool telToCpSet(long long now) {   // main thread
+    static long long at = -10000;
+    static bool set = false;
+    if (now - at >= 1000) { at = now; set = access(kTelToCp, F_OK) == 0; }
+    return set;
+}
 void telStatusIfNeeded(nbt::most::Client& most) {
     if (most.state() != nbt::most::kUp) { g_telNotifyAsk = true; return; }
     const unsigned unit = g_telUnit;
@@ -2116,7 +2202,7 @@ void telStatusIfNeeded(nbt::most::Client& most) {
         printf("[Tel] PhoneConnectionStatus notification + Get to 50/01..02 at %04X: %s\n", unit, ok ? "sent" : "FAILED");
         return;
     }
-    if (now >= g_telPollNext && now - g_telAskMs >= 3000 && sessionRunning() && access(kTelToCp, F_OK) == 0 &&
+    if (now >= g_telPollNext && now - g_telAskMs >= 3000 && sessionRunning() && telToCpSet(now) &&
         access("/fs/ram3/nbt-aa-hmi-down", F_OK) != 0) {
         g_telPollNext = now + 10000;
         for (uint8_t inst = 1; inst <= 2; ++inst) {
@@ -2495,7 +2581,9 @@ void playSwitchIfNeeded(nbt::most::Client& most) {
 // removes Android Auto's source (054) when there was none. A session that drops for less than 5 s and comes back (USB
 // reconnect) is the same session. Not when the session started on Android Auto's source already, nor when the driver
 // chose another source meanwhile. On by default; unticked: restore-source-off in the package (the plugin's checkbox).
-const char* const kRestoreSourceOff = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/restore-source-off";
+// CN 2026-12-16 (user): the restore defaulted on and dropped every disconnect back onto the music collection.
+// Inverted: it runs only when restore-source-on exists (Advanced checkbox, unticked by default now).
+const char* const kRestoreSourceOn = "/var/opt/hmi/data/rw/NbtAndroidAutoRT/restore-source-on";
 bool g_sessionUp = false;               // the last state seen (sessionRunning)
 long long g_sessionDownMs = -100000;    // when it went down (0 while up)
 int g_sourceAtStart = -1;               // the main source when the session started (-1 unknown / nothing to restore)
@@ -2636,33 +2724,12 @@ void restoreSourceIfNeeded(nbt::most::Client& most) {
     }
     g_sessionUp = up;
     if (up || g_sessionDownMs == 0 || now - g_sessionDownMs < 5000) return;
-    // CN (user 2026-12-10): after a session the car lands on the Music Collection, never the radio
-    // (0xFC; RT file fallback-source with a hex byte overrides, fallback-source-off disables the landing).
-    // Before the g_sourceAtStart check: wireless sessions usually start on CarPlay's own source (-1),
-    // and those are exactly the ones that would fall to the radio otherwise.
-    if (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/fallback-source-off", F_OK) != 0) {
-        unsigned fb = 0xFC;
-        char hexbuf[8] = {0};
-        int hfd = open("/var/opt/hmi/data/rw/NbtAndroidAutoRT/fallback-source", O_RDONLY);
-        if (hfd >= 0) {
-            ssize_t hn = read(hfd, hexbuf, sizeof(hexbuf) - 1); close(hfd);
-            if (hn > 0) { unsigned v = 0; if (sscanf(hexbuf, "%x", &v) == 1 && v) fb = v; }
-        }
-        printf("[Source] session over: land on the music collection %02X\n", fb);
-        requestSource(most, fb);
-        // CN v35 (user, car 2026-12-11): MEDIA toggles "current source player" and the multimedia list -
-        // one press 2 s after the switch opens the collection player. It reaches iDrive even from the
-        // CarPlay full screen (only MENU/BACK are swallowed there): no leave machinery needed at all.
-        // CN v37 (user 2026-12-11): ONLY the source switch - no screen keys at all.
-        // The v26-v36 screen-landing attempts are abandoned for good: iDrive page behavior is
-        // not controllable from key simulation.
-        g_sessionDownMs = 0;   // once per session end
-        return;
-    }
+    // CN 2026-12-16 (user): the forced landing on the music collection after a session end is gone
+    // for good - "disconnect is just disconnect". Whatever iDrive falls back to by itself is left alone.
     if (g_sourceAtStart == -1) return;
     const int restore = g_sourceAtStart;
     g_sourceAtStart = -1;                                          // once per session
-    if (access(kRestoreSourceOff, F_OK) == 0) return;
+    if (access(kRestoreSourceOn, F_OK) != 0) return;
     if (g_lastSource != (int)g_auxSource) {
         printf("[Source] session over, source %02X is not Android Auto's: nothing to restore\n",
                g_lastSource < 0 ? 0xFF : g_lastSource);
@@ -2889,7 +2956,7 @@ void tripIfNeeded(nbt::most::Client& most) {
 const char* const kListen = "/fs/ram3/nbt-aa-listen";
 const char* const kAuxSourceFile = "/fs/ram3/nbt-aa-auxsource";
 void listenIfNeeded(nbt::most::Client& most) {
-    if (unlink(kListen) != 0) return;
+    if (!flagHas(kListen) || unlink(kListen) != 0) return;
     if (!sessionRunning()) { printf("[Knob] listen: no session\n"); return; }
     const int st = mediaState();
     const bool onAux = g_lastSource == (int)g_auxSource;
@@ -2920,7 +2987,7 @@ bool g_playingWhenLeft = false;
 void resumeBackIfNeeded(nbt::most::Client& most) {
     const bool running = sessionRunning();
     if (!running) { g_wasVisible = false; g_playingWhenLeft = false; return; }
-    const bool visible = access("/fs/ram3/nbt-aa-hidden", F_OK) != 0;
+    const bool visible = !flagHas("/fs/ram3/nbt-aa-hidden");
     if (visible == g_wasVisible) return;
     g_wasVisible = visible;
     const long long now = nowMs();
@@ -3008,11 +3075,7 @@ void favouritesIfNeeded(nbt::most::Client& most) {
     if (now < g_favNextCheck) return;
     g_favNextCheck = now + 200;                     // native_service writes "running" as soon as a session starts
     char buf[160];
-    FILE* f = fopen("/fs/ram3/nbt-aa-state", "r");
-    if (!f) return;
-    const size_t n = fread(buf, 1, sizeof(buf) - 1, f);
-    fclose(f);
-    buf[n] = 0;
+    stateText(buf, sizeof(buf));
     if (!strstr(buf, "state=running")) return;
     const char* sp = strstr(buf, "session=");
     const unsigned session = sp ? (unsigned)strtoul(sp + 8, 0, 10) : 0;
@@ -3079,6 +3142,7 @@ void favouritesIfNeeded(nbt::most::Client& most) {
         printf("[Knob] session start: a call is up, no Resume playback\n");
     else if (FILE* l = fopen(kListen, "w")) {   // listenIfNeeded: our source, then play
         fclose(l);
+        flagsChanged();
         printf("[Knob] session start: Resume playback (our source, then play)\n");
     }
     if (access(kFavOff, F_OK) == 0) { printf("[Knob] session start: manual connection, our page is open already\n"); return; }
@@ -3137,6 +3201,7 @@ void leaveForIdrive(uint8_t bit, const char* name) {   // with g_backMx held
     if (fd >= 0) close(fd);
     fd = open("/fs/ram3/nbt-aa-hidden", O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) close(fd);
+    flagsChanged();
     fd = open("/fs/ram3/nbt-aa-tuikey", O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) close(fd);
 }
@@ -3158,7 +3223,7 @@ void tuiKeysIfNeeded(nbt::most::Client& most) {
         }
         printf("[Knob] BACK held %u ms: Android Auto to the front (show request)\n", g_backLongMs);
     } else pthread_mutex_unlock(&g_backMx);
-    if (unlink("/fs/ram3/nbt-aa-rekey") == 0) {
+    if (flagHas("/fs/ram3/nbt-aa-rekey") && unlink("/fs/ram3/nbt-aa-rekey") == 0) {
         pthread_mutex_lock(&g_backMx);
         const bool fresh = g_rekeyBit && nowMs() - g_rekeyAt < 3000;
         if (fresh) g_rekeyReady = true; else g_rekeyBit = 0;
@@ -3183,7 +3248,7 @@ void tuiKeysIfNeeded(nbt::most::Client& most) {
 // plugin lets it through the full screen page, then it goes to iDrive: iDrive's menu); with "BMW to favourite 8"
 // (Advanced, bmw-to-fav8) favourite button 8, whatever the driver has put there. Not car-tested.
 void oemIfNeeded(nbt::most::Client& most) {
-    if (unlink("/fs/ram3/nbt-aa-oem") != 0) return;
+    if (!flagHas("/fs/ram3/nbt-aa-oem") || unlink("/fs/ram3/nbt-aa-oem") != 0) return;
     if (access("/var/opt/hmi/data/rw/NbtAndroidAutoRT/bmw-to-fav8", F_OK) == 0) {
         const uint16_t dst = g_hmiDev, src = g_hmiSrc;
         if (!dst || !src) { printf("[Knob] car icon: favourite 8, but the HMI's address is not known yet\n"); return; }
@@ -3192,7 +3257,10 @@ void oemIfNeeded(nbt::most::Client& most) {
         return;
     }
     pthread_mutex_lock(&g_backMx);
-    leaveForIdrive(0x02, "BACK");
+    // CN 2026-12-16 (user): MENU instead of BACK - BACK stepped through iDrive's history and
+    // landed on a different page every time; MENU always lands on the main menu. Safe here: no finger
+    // on the controller's MENU (the upstream failure was the driver's own key still held).
+    leaveForIdrive(0x01, "MENU");
     pthread_mutex_unlock(&g_backMx);
     printf("[Knob] car icon: MENU (iDrive's menu)\n");
 }
@@ -4245,7 +4313,7 @@ int main(int argc, char** argv) {
         // its sensor bit in hex (01 MENU)
         if (!trace) {
             char kb[8] = "";
-            if (FILE* kf = fopen("/fs/ram3/nbt-aa-hmi-key", "r")) {
+            if (FILE* kf = flagHas("/fs/ram3/nbt-aa-hmi-key") ? fopen("/fs/ram3/nbt-aa-hmi-key", "r") : 0) {
                 if (!fgets(kb, sizeof(kb), kf)) kb[0] = 0;
                 fclose(kf);
                 unlink("/fs/ram3/nbt-aa-hmi-key");

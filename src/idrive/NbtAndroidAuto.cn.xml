@@ -91,6 +91,8 @@
            when ticked, read live by aa_media_out and cp_audio (unticked: navigation prompts mix over CarPlay / Android
            Auto music and duck it to 25%; ticked: prompts always route over b8, muting music too) -->
       <raAction id="1115"/>
+      <!-- CN 2026-12-15: 500mA充电选项 -->
+      <raAction id="1130"/>
       <!-- "Android Auto DPI" (Advanced, user 2026-12-08): a gauge as Audio gain's; the plugin writes
            interface-dpi in the package (none for boot.sh's DPI) and the row's text, and during an Android Auto session
            has native_service connect the phone again -->
@@ -220,6 +222,7 @@
       <textIdModel id="1103" textId="163" preinst="false"/>
       <raBoolModel id="789"/>
       <raBoolModel id="1116"/>
+      <raBoolModel id="1131"/>
       <raBoolModel id="786"/>
       <raBoolModel id="1020"/>
       <raBoolModel id="1021"/>
@@ -331,6 +334,7 @@
           <checkbox id="905" action="906" model="907" text="长按语音键唤醒Siri/语音助手"/>
           <checkbox id="834" action="724" model="799" text="在CarPlay/AA中显示音量变化"/>
           <checkbox id="1117" action="1115" model="1116" text="导航播报时总是静音音乐"/>
+          <checkbox id="1132" action="1130" model="1131" text="iPhone限500mA充电（断联开启这个选项尝试）"/>
           <checkbox id="824" action="714" model="795" text="使用大尺寸行程/车辆浮层"/>
           <checkbox id="821" action="711" model="792" text="CarPlay/AA使用全宽屏显示 *"/>
           <checkbox id="831" action="721" model="796" text="使用软件解码画面 *"/>
