@@ -35,4 +35,8 @@ Thumbs.db
 .vscode/
 .idea/
 
-payload
+payloadinstaller/build-w4/
+installer/dist-w4/
+installer/build-w*/
+installer/dist-w*/
+installer/payload/
