@@ -24,7 +24,7 @@ int main() {
     check("the unit never heard: the minute", setAt(1000000, 46000) == 76400);
     check("connected 1 s later, else the car first", btstart::connectAfter(true) == 1000 && btstart::connectAfter(false) == 5000);
     check("a start without a leftover: the car has 1 s (CN speed)", btstart::firstRound(false) == 1000);
-    check("after a session as before", btstart::firstRound(true) == 15000);
+    check("after a session: scan again in 3 s (CN)", btstart::firstRound(true) == 3000);
     check("the start's give-back: a phone the car's telephone leaves it, as before", btstart::leaveAsItIs(true, false));
     check("... not while nbt_carplay waits: that phone may be a friend's (2026-12-21)", !btstart::leaveAsItIs(true, true));
     check("... no phone: given back", !btstart::leaveAsItIs(false, false) && !btstart::leaveAsItIs(false, true));

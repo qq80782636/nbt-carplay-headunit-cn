@@ -14,7 +14,7 @@ namespace btstart {
 
 const long long kHoldMs = 60000;      // the bridge board's CarPlay first (Maintain Bluetooth off)
 const long long kFirstMs = 1000;   /* CN speed: 1 s (was 10) */     // nbt_carplay waits since then, at a start: the car may be connecting it itself
-const long long kRoundMs = 15000;     // ... after a session, and from round to round
+const long long kRoundMs = 3000;      // CN speed: 3 s scan interval, no long sleep (was 15)
 const long long kReclaimEveryMs = 20000;   // min gap between Bluetooth-audio reclaim cycles for EBUSY /dev/IAP1
 const long long kReclaimDelayMs = 2000;    // pause between BTDDisconnectAs(3) ack and BTDConnectAs(3)
 const int kReclaimMaxTries = 3;            // max reclaim cycles per wait before giving up

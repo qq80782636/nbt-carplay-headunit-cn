@@ -521,7 +521,7 @@ static int wireless_local(struct iap2_carplay* cp)
                 flag_clear(BT_WAIT_FLAG);
                 return 1;
             }
-            sleep_ms(1000);
+            sleep_ms(250);   /* CN speed: notice the Bluetooth iAP channel within a quarter second */
         }
         flag_clear(BT_WAIT_FLAG);
     }

@@ -50,7 +50,7 @@ try:
 except ImportError:  # shown nicely by the GUI / CLI below
     paramiko = None
 
-APP_NAME = '布拉格无线CarPlay实验版 安装器 v2026.12.21-W3a'
+APP_NAME = '布拉格无线CarPlay实验版 安装器 v2026.12.21-W4'
 DEFAULT_HOST = '169.254.199.99'
 RT_DIR = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto'
@@ -266,7 +266,7 @@ T = {
     'confirm_patch_usb': ('Den io-usb-Kompatibilitaetspatch wirklich anwenden?',
         '仅在 0bda:0823 这类 Wi-Fi+蓝牙复合 USB 网卡上使用。此操作会修改车机 /fs/sda0/bin/io-usb 的 1 个字节；程序会先读取本车文件、校验精确版本和指令签名、备份原文件，任何不匹配都会拒绝写入。补丁重启后生效。确定继续吗？'),
     'intro': ('Laptop per Ethernet (ENET) mit dem Auto verbinden, Zuendung an, IP und root-Passwort eingeben.',
-        '基于 valinet nbt-aacp 无线开发线 ce98d14 + 12.16中文深度优化 · 布拉格出品\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n【版本介绍】\n  本版是 W3a 无线 CarPlay 修复实验版：倒车/摄像头崩溃保护、无线音频过期补包修复、F6切换保护已并入；固定热点 BMW_CarPlay、蓝牙3秒补扫、USB无线网卡驱动不休眠\n  连接动作才会弹出等待步骤页；未插数据线、蓝牙未连接时不自动进CarPlay；退出/断开后自动回原车画面\n  冷启动/回连优化：蓝牙iAP通道250ms检测、Wi-Fi未加入8秒兜底启动、CarPlay启动包6秒重发、无线会话1秒快速重启\n  预生成配对密钥、无线音频丢包修复、滚轮事件合并、方向盘滚轮快捷键、中文菜单和中文步骤提示已保留\n  注意：冷启动全自动需要车机USB补丁已生效；未补丁时USB网卡需等车机启动后再插入\n【CarPlay连接优先级（依顺序识别）】\n  ① 有线\n  ② 无线桥接板\n  ③ USB 无线网卡（型号见下方，必须实际USB内置ID匹配）\n  ④ 原车内置 Wi-Fi（默认关闭；需要加天线，否则信号弱）\n【四种连接/无线方案】\n  · 有线：稳定性和兼容性最高，首次配对也建议使用\n  · 无线桥接板：独立硬件方案，优先级仅次于有线\n  · USB无线网卡：本版重点优化方案，USB网卡优先于原车内置Wi-Fi\n  · 原车内置Wi-Fi：保留为备用方案；未加天线时不建议宣传为稳定可用\n【支持/实验中的USB无线网卡】\n  · TP-Link Archer T2U Nano（RTL8821AU，USB ID 2357:011e）：原作者已实车验证\n  · Realtek RTL8821AU 复合网卡（USB ID 0bda:0823）：本车已实验跑通；因QNX USB限制，冷启动全自动需配合io-usb补丁\n  · RTL8812BU（USB ID 2357:012d / 2c4e:010a）：实验支持，未充分实车验证\n  注意：不是买了同型号就一定能用，必须网卡实际芯片和USB内置ID匹配；杂牌同外观常换芯片\n【USB网卡兼容补丁】仅 0bda:0823 这类 Wi-Fi+蓝牙复合网卡需要；点「USB网卡兼容补丁」后程序会读取本车 io-usb、校验精确版本和指令签名、备份后只改1字节，不匹配会拒绝写入。补丁重启后生效，不内嵌任何 BMW/QNX 文件\n【刷机步骤】\n  ① 点火开关打开，车机完全启动；ENET线直连笔记本与车机（勿过路由器）\n  ② 装过旧版的：先点「卸载」→ 重启NBT → 再点「安装 / 更新」；首次安装直接点「安装 / 更新」\n  ③ 装完必须重启才生效：点「重启NBT」；提示找不到网关或点了没反应，用「备用重启（直连车机）」\n  ④ 重启后在 多媒体 / 互联驾驶 菜单进入 CarPlay\n【重要】刷机后首次进系统，请等满 2 分钟再操作或重启！2 分钟内重启会导致菜单丢失，需重新安装\n【没有声音】高级设置里把「音源」F3 ↔ F6 切换一次，重启生效（哈曼卡顿音响建议 F3 八声道）\n【连上秒断/反复断联】高级设置里勾上「iPhone限500mA充电」，重启生效\n【入口说明】F3音源 = 多媒体 + 互联驾驶 双入口；F6音源 = 仅互联驾驶入口（多媒体行是在线娱乐F3的位置，属上游设计）\n【无线设置】设置页可开关无线、启用原车内置Wi-Fi、切换无线Android Auto；默认是无线CarPlay + USB网卡优先\n【方向盘滚轮快捷键】\n  · 上下滚动 = 切歌\u3000\u3000单击 = 播放 / 暂停\n  · 长按 = 打开 CarPlay 主菜单并接管菜单：滚动翻页、轻按确认，3秒无操作自动退出\n  · 双击 = 「播放中」与「导航」界面轮流切换\n【中控快捷键】\n  · MENU长按5秒 = 重启车机（救断开/卡顿；开机2分钟内请勿用）\n【自愿打赏】安装器右侧扫码，金额自选；不打赏也可完整使用。打赏后可加微信获取技术支持。\n【开源主页】github.com/qq80782636/nbt-carplay-headunit-cn'),
+        '基于 valinet nbt-aacp 最新开发线 test/next (构建126) + 12.21中文深度优化 · 布拉格出品\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n【版本介绍】\n  本版是 W4 无线 CarPlay 修复实验版：倒车/摄像头崩溃保护、无线音频过期补包修复、F6切换保护已并入；固定热点 BMW_CarPlay、蓝牙3秒补扫、USB无线网卡驱动不休眠\n  连接动作才会弹出等待步骤页；未插数据线、蓝牙未连接时不自动进CarPlay；退出/断开后自动回原车画面\n  冷启动/回连优化：蓝牙iAP通道250ms检测、Wi-Fi未加入8秒兜底启动、CarPlay启动包6秒重发、无线会话1秒快速重启\n  预生成配对密钥、无线音频丢包修复、滚轮事件合并、方向盘滚轮快捷键、中文菜单和中文步骤提示已保留\n  注意：冷启动全自动需要车机USB补丁已生效；未补丁时USB网卡需等车机启动后再插入\n【CarPlay连接优先级（依顺序识别）】\n  ① 有线\n  ② 无线桥接板\n  ③ USB 无线网卡（型号见下方，必须实际USB内置ID匹配）\n  ④ 原车内置 Wi-Fi（默认关闭；需要加天线，否则信号弱）\n【四种连接/无线方案】\n  · 有线：稳定性和兼容性最高，首次配对也建议使用\n  · 无线桥接板：独立硬件方案，优先级仅次于有线\n  · USB无线网卡：本版重点优化方案，USB网卡优先于原车内置Wi-Fi\n  · 原车内置Wi-Fi：保留为备用方案；未加天线时不建议宣传为稳定可用\n【支持/实验中的USB无线网卡】\n  · TP-Link Archer T2U Nano（RTL8821AU，USB ID 2357:011e）：原作者已实车验证\n  · Realtek RTL8821AU 复合网卡（USB ID 0bda:0823）：本车已实验跑通；因QNX USB限制，冷启动全自动需配合io-usb补丁\n  · RTL8812BU（USB ID 2357:012d / 2357:012e / 2c4e:010a，含 Archer T3U Nano、Mercusys MA30N）：实验支持，未充分实车验证\n  注意：不是买了同型号就一定能用，必须网卡实际芯片和USB内置ID匹配；杂牌同外观常换芯片\n【USB网卡兼容补丁】仅 0bda:0823 这类 Wi-Fi+蓝牙复合网卡需要；点「USB网卡兼容补丁」后程序会读取本车 io-usb、校验精确版本和指令签名、备份后只改1字节，不匹配会拒绝写入。补丁重启后生效，不内嵌任何 BMW/QNX 文件\n【刷机步骤】\n  ① 点火开关打开，车机完全启动；ENET线直连笔记本与车机（勿过路由器）\n  ② 装过旧版的：先点「卸载」→ 重启NBT → 再点「安装 / 更新」；首次安装直接点「安装 / 更新」\n  ③ 装完必须重启才生效：点「重启NBT」；提示找不到网关或点了没反应，用「备用重启（直连车机）」\n  ④ 重启后在 多媒体 / 互联驾驶 菜单进入 CarPlay\n【重要】刷机后首次进系统，请等满 2 分钟再操作或重启！2 分钟内重启会导致菜单丢失，需重新安装\n【没有声音】高级设置里把「音源」F3 ↔ F6 切换一次，重启生效（哈曼卡顿音响建议 F3 八声道）\n【连上秒断/反复断联】高级设置里勾上「iPhone限500mA充电」，重启生效\n【入口说明】F3音源 = 多媒体 + 互联驾驶 双入口；F6音源 = 仅互联驾驶入口（多媒体行是在线娱乐F3的位置，属上游设计）\n【无线设置】设置页可开关无线、启用原车内置Wi-Fi、切换无线Android Auto；默认是无线CarPlay + USB网卡优先\n【方向盘滚轮快捷键】\n  · 上下滚动 = 切歌\u3000\u3000单击 = 播放 / 暂停\n  · 长按 = 打开 CarPlay 主菜单并接管菜单：滚动翻页、轻按确认，3秒无操作自动退出\n  · 双击 = 「播放中」与「导航」界面轮流切换\n【中控快捷键】\n  · MENU长按5秒 = 重启车机（救断开/卡顿；开机2分钟内请勿用）\n【自愿打赏】安装器右侧扫码，金额自选；不打赏也可完整使用。打赏后可加微信获取技术支持。\n【开源主页】github.com/qq80782636/nbt-carplay-headunit-cn'),
     'confirm_uninstall': ('Android Auto wirklich vom NBT entfernen?',
         '确定要从 NBT 上卸载吗？'),
     'confirm_reboot': ('Head Unit wirklich neu starten?',
@@ -1064,7 +1064,7 @@ def run_gui(args):
     header.pack(fill='x')
     tk.Label(header, text='布拉格   /   NBT CarPlay', font=('Microsoft YaHei UI', 16, 'bold'),
              bg=navy, fg='white', padx=22, pady=13).pack(side='left')
-    tk.Label(header, text='ID4     ·     2026.12.21     无线 W3a 修复实验版', bg=navy, fg='#a6d8ff',
+    tk.Label(header, text='ID4     ·     2026.12.21     无线 W4 修复实验版', bg=navy, fg='#a6d8ff',
              font=('Microsoft YaHei UI', 10), padx=20).pack(side='right')
 
     body = tk.Frame(root, bg='#f1f5fa')
