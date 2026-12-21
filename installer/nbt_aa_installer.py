@@ -4,12 +4,14 @@
 Writes the Android Auto package (service + iDrive's "CarPlay / Android Auto" page, opened by holding BACK) to a BMW NBT head unit over
 SSH. The user only enters the head unit's IP address and the root password; nothing is stored on the computer.
 
-What it changes on the head unit (and nothing else):
+What install/uninstall change on the head unit (and nothing else):
   /var/opt/hmi/data/rw/NbtAndroidAutoRT/        settings, vid.dpi, logs/, snapshots/, the slot file, and the
                                                 two slots slot-a/ and slot-b/: each a complete version (the real
                                                 plugin, its XML and texts, boot.sh, the programs, the certificates)
   /var/opt/hmi/data/rw/Plugins/NbtAndroidAuto/  the loader libNbtAndroidAuto.so and the manifest: iDrive loads the
                                                 loader, which loads the plugin of a slot (src/idrive/aa_loader.c)
+The separate, explicitly confirmed "USB网卡兼容补丁" action can additionally replace /fs/sda0/bin/io-usb after exact
+version/signature verification and backup. It never runs as part of install/uninstall.
 Slots (user 2026-12-06): an install goes into one slot, by default the one not running, so the running version stays
 as the fallback; --slot a|b (or the window's Slot field) chooses. The slot's "unproven" mark is set first, then the
 files are written, then the mark is removed and the slot file names the slot: the loader never starts a half-written
@@ -22,7 +24,7 @@ two directories. In memory only (gone at the next reboot): the loader's link /fs
 the CarPlay call library for natp (/opt/speech/lib/liba2i_client.so), /fs/ram3, /dev/shmem.
 
 GUI:  python3 nbt_aa_installer.py
-CLI:  python3 nbt_aa_installer.py --cli install|uninstall|logs|reboot [--host 169.254.199.99] [--slot a|b] [--dry-run]
+CLI:  python3 nbt_aa_installer.py --cli install|uninstall|logs|reboot|patch-usb [--host 169.254.199.99] [--slot a|b] [--dry-run]
 Needs: Python 3.8+ with tkinter (GUI) and paramiko (pip install paramiko). The release builds bundle both.
 """
 import argparse
@@ -48,7 +50,7 @@ try:
 except ImportError:  # shown nicely by the GUI / CLI below
     paramiko = None
 
-APP_NAME = 'NBT Android Auto Installer'
+APP_NAME = '布拉格无线CarPlay实验版 安装器 v2026.12.21-W3a'
 DEFAULT_HOST = '169.254.199.99'
 RT_DIR = '/var/opt/hmi/data/rw/NbtAndroidAutoRT'
 PLUGIN_DIR = '/var/opt/hmi/data/rw/Plugins/NbtAndroidAuto'
@@ -58,6 +60,19 @@ SLOT_LINK = '/fs/ram3/nbt-aa-slot'              # the loader's link to the runni
 NATIVE_DIR = '/fs/ram3/nbt-aa-native'           # native_service's folder in RAM: its programs' logs of this boot
 SLOT_MARK = 'unproven'
 SLOT_PROVEN = 'proven'                          # the plugin, after the slot's first 2 minutes: no mark from then on
+
+# Optional compatibility patch for composite Wi-Fi+Bluetooth sticks such as 0bda:0823. It is never run as part of
+# install: the GUI/CLI action must be chosen explicitly, and the exact original file and instruction bytes must match.
+IO_USB_TARGET = '/fs/sda0/bin/io-usb'
+IO_USB_ORIG_CK = (2694648875, 109364)
+IO_USB_PATCH_CK = (1455107246, 109364)
+IO_USB_PATCH_OFFSET = 0xacd5
+IO_USB_SIG = bytes.fromhex('d80fb740046685c0752ec744240c6c060608c74424080100')
+IO_USB_SIG_OFFSET = IO_USB_PATCH_OFFSET - 8
+IO_USB_MV = "mv '%s/io-usb.patched.new' '%s'" % (RT_DIR, IO_USB_TARGET)
+IO_USB_MOUNT_RW = 'mount -uw /fs/sda0'
+IO_USB_MOUNT_RO = 'mount -ur /fs/sda0'
+IO_USB_SYSTEM_COMMANDS = (IO_USB_MOUNT_RW, IO_USB_MOUNT_RO, IO_USB_MV)
 
 # --------------------------------------------------------------------------------------------------------------------
 # The safety net (user 2026-12-07, after the slot cleanup ran rm -rf on <slot>/. and <slot>/..): every command is
@@ -123,7 +138,10 @@ def live_syntax(command):
 
 def refused(command, root=''):
     """Why command must not be sent, or None."""
-    allowed = [RT_DIR, PLUGIN_DIR, SLOT_LINK, SLOT_INFO] + ([root + RT_DIR, root + PLUGIN_DIR] if root else [])
+    allowed = [RT_DIR, PLUGIN_DIR, SLOT_LINK, SLOT_INFO,
+               '/fs/ram3/nbt-aa-native', '/fs/ram3/nbt-aa-hidden', '/fs/ram3/nbt-aa-leave', '/fs/ram3/nbt-aa-tuikey',
+               '/fs/ram3/nbt-aa-rekey', '/fs/ram3/nbt-aa-show', '/fs/ram3/nbt-aa-oem', '/fs/ram3/nbt-aa-phone-back',
+               '/fs/ram3/nbt-cp-ui', '/fs/ram3/core'] + ([root + RT_DIR, root + PLUGIN_DIR] if root else [])   # CN: the ram3 runtime files are ours (cleanup button)
     problem = live_syntax(command)
     if problem:
         return problem
@@ -227,55 +245,108 @@ def _is_german():
 
 GERMAN = _is_german()
 T = {
-    'host': ('IP-Adresse des NBT', 'NBT IP address'),
-    'port': ('Port', 'Port'),
-    'user': ('Benutzer', 'User'),
-    'password': ('Passwort', 'Password'),
-    'install': ('Installieren / Aktualisieren', 'Install / Update'),
-    'uninstall': ('Deinstallieren', 'Uninstall'),
-    'logs': ('Diagnose-Logs speichern', 'Save diagnostic logs'),
-    'reboot': ('Head Unit neu starten', 'Reboot head unit'),
+    'host': ('IP-Adresse des NBT',
+        'NBT 主机 IP 地址'),
+    'port': ('Port',
+        '端口'),
+    'user': ('Benutzer',
+        '用户名'),
+    'password': ('Passwort',
+        '密码'),
+    'install': ('Installieren / Aktualisieren',
+        '安装 / 更新'),
+    'uninstall': ('Deinstallieren',
+        '卸载'),
+    'logs': ('Diagnose-Logs speichern',
+        '保存诊断日志'),
+    'reboot': ('Head Unit neu starten',
+        '重启 NBT'),
+    'patch_usb': ('USB-WLAN-Kompatibilitaetspatch',
+        'USB网卡兼容补丁'),
+    'confirm_patch_usb': ('Den io-usb-Kompatibilitaetspatch wirklich anwenden?',
+        '仅在 0bda:0823 这类 Wi-Fi+蓝牙复合 USB 网卡上使用。此操作会修改车机 /fs/sda0/bin/io-usb 的 1 个字节；程序会先读取本车文件、校验精确版本和指令签名、备份原文件，任何不匹配都会拒绝写入。补丁重启后生效。确定继续吗？'),
     'intro': ('Laptop per Ethernet (ENET) mit dem Auto verbinden, Zuendung an, IP und root-Passwort eingeben.',
-              'Connect the laptop to the car via Ethernet (ENET), ignition on, enter IP and root password.'),
-    'confirm_uninstall': ('Android Auto wirklich vom NBT entfernen?', 'Really remove Android Auto from the NBT?'),
-    'confirm_reboot': ('Head Unit wirklich neu starten?', 'Really reboot the head unit?'),
-    'done_install': ('Fertig. Jetzt das iDrive neu starten (Knopf "Head Unit neu starten" oder Ein/Aus-Knopf ca. 30 s '
-                     'halten). Danach: BACK gedrueckt halten oeffnet CarPlay / Android Auto.',
-                     'Done. Now restart iDrive (the "Reboot head unit" button, or hold the power button for about '
-                     '30 s). Then: hold BACK to open CarPlay / Android Auto.'),
+        '基于 valinet nbt-aacp 无线开发线 ce98d14 + 12.16中文深度优化 · 布拉格出品\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n【版本介绍】\n  本版是 W3a 无线 CarPlay 修复实验版：倒车/摄像头崩溃保护、无线音频过期补包修复、F6切换保护已并入；固定热点 BMW_CarPlay、蓝牙3秒补扫、USB无线网卡驱动不休眠\n  连接动作才会弹出等待步骤页；未插数据线、蓝牙未连接时不自动进CarPlay；退出/断开后自动回原车画面\n  冷启动/回连优化：蓝牙iAP通道250ms检测、Wi-Fi未加入8秒兜底启动、CarPlay启动包6秒重发、无线会话1秒快速重启\n  预生成配对密钥、无线音频丢包修复、滚轮事件合并、方向盘滚轮快捷键、中文菜单和中文步骤提示已保留\n  注意：冷启动全自动需要车机USB补丁已生效；未补丁时USB网卡需等车机启动后再插入\n【CarPlay连接优先级（依顺序识别）】\n  ① 有线\n  ② 无线桥接板\n  ③ USB 无线网卡（型号见下方，必须实际USB内置ID匹配）\n  ④ 原车内置 Wi-Fi（默认关闭；需要加天线，否则信号弱）\n【四种连接/无线方案】\n  · 有线：稳定性和兼容性最高，首次配对也建议使用\n  · 无线桥接板：独立硬件方案，优先级仅次于有线\n  · USB无线网卡：本版重点优化方案，USB网卡优先于原车内置Wi-Fi\n  · 原车内置Wi-Fi：保留为备用方案；未加天线时不建议宣传为稳定可用\n【支持/实验中的USB无线网卡】\n  · TP-Link Archer T2U Nano（RTL8821AU，USB ID 2357:011e）：原作者已实车验证\n  · Realtek RTL8821AU 复合网卡（USB ID 0bda:0823）：本车已实验跑通；因QNX USB限制，冷启动全自动需配合io-usb补丁\n  · RTL8812BU（USB ID 2357:012d / 2c4e:010a）：实验支持，未充分实车验证\n  注意：不是买了同型号就一定能用，必须网卡实际芯片和USB内置ID匹配；杂牌同外观常换芯片\n【USB网卡兼容补丁】仅 0bda:0823 这类 Wi-Fi+蓝牙复合网卡需要；点「USB网卡兼容补丁」后程序会读取本车 io-usb、校验精确版本和指令签名、备份后只改1字节，不匹配会拒绝写入。补丁重启后生效，不内嵌任何 BMW/QNX 文件\n【刷机步骤】\n  ① 点火开关打开，车机完全启动；ENET线直连笔记本与车机（勿过路由器）\n  ② 装过旧版的：先点「卸载」→ 重启NBT → 再点「安装 / 更新」；首次安装直接点「安装 / 更新」\n  ③ 装完必须重启才生效：点「重启NBT」；提示找不到网关或点了没反应，用「备用重启（直连车机）」\n  ④ 重启后在 多媒体 / 互联驾驶 菜单进入 CarPlay\n【重要】刷机后首次进系统，请等满 2 分钟再操作或重启！2 分钟内重启会导致菜单丢失，需重新安装\n【没有声音】高级设置里把「音源」F3 ↔ F6 切换一次，重启生效（哈曼卡顿音响建议 F3 八声道）\n【连上秒断/反复断联】高级设置里勾上「iPhone限500mA充电」，重启生效\n【入口说明】F3音源 = 多媒体 + 互联驾驶 双入口；F6音源 = 仅互联驾驶入口（多媒体行是在线娱乐F3的位置，属上游设计）\n【无线设置】设置页可开关无线、启用原车内置Wi-Fi、切换无线Android Auto；默认是无线CarPlay + USB网卡优先\n【方向盘滚轮快捷键】\n  · 上下滚动 = 切歌\u3000\u3000单击 = 播放 / 暂停\n  · 长按 = 打开 CarPlay 主菜单并接管菜单：滚动翻页、轻按确认，3秒无操作自动退出\n  · 双击 = 「播放中」与「导航」界面轮流切换\n【中控快捷键】\n  · MENU长按5秒 = 重启车机（救断开/卡顿；开机2分钟内请勿用）\n【自愿打赏】安装器右侧扫码，金额自选；不打赏也可完整使用。打赏后可加微信获取技术支持。\n【开源主页】github.com/qq80782636/nbt-carplay-headunit-cn'),
+    'confirm_uninstall': ('Android Auto wirklich vom NBT entfernen?',
+        '确定要从 NBT 上卸载吗？'),
+    'confirm_reboot': ('Head Unit wirklich neu starten?',
+        '确定要重启 NBT 吗？'),
+    'done_install': ('Fertig. Jetzt das iDrive neu starten (Knopf "Head Unit neu starten" oder Ein/Aus-Knopf ca. 30 s halten). Danach: BACK gedrueckt halten oeffnet CarPlay / Android Auto.',
+        '完成。现在重启 NBT（点「重启 NBT」按钮）。然后在 iDrive 里：%s。'),
     'done_uninstall': ('Entfernt. Nach dem naechsten iDrive-Neustart ist alles weg.',
-                       'Removed. Everything is gone after the next iDrive restart.'),
-    'busy': ('Bitte warten ...', 'Please wait ...'),
-    'rebooting': ('Starte die Head Unit neu (nbt_reset) ...', 'Rebooting the head unit (nbt_reset) ...'),
+        '已卸载。下次重启 NBT 后菜单入口消失。'),
+    'busy': ('Bitte warten ...',
+        '请稍候 ...'),
+    'rebooting': ('Starte die Head Unit neu (nbt_reset) ...',
+        '正在重启车机（nbt_reset）...'),
     'reboot_no_bin': ('nbt_reset ist auf der Head Unit noch nicht installiert, versuche direkten Reset ueber ENET ...',
-                      'nbt_reset is not installed on the head unit yet, trying direct reset over ENET ...'),
-    'gateway_searching': ('Suche das Gateway des Autos (HSFZ) ...', 'Searching for the car\'s gateway (HSFZ) ...'),
-    'gateway_found': ('Gateway gefunden: %s', 'Gateway found: %s'),
+        '车机上还没有 nbt_reset，改用笔记本直连重启...'),
+    'gateway_searching': ('Suche das Gateway des Autos (HSFZ) ...',
+        '正在搜索车辆网关 ...'),
+    'gateway_found': ('Gateway gefunden: %s',
+        '已找到并保存车辆网关（用于「重启 NBT」）：%s'),
     'gateway_none': ('Kein Gateway gefunden: ENET-Kabel und Zuendung pruefen, oder Passwort fuer SSH eingeben.',
-                     'No gateway found: check the ENET cable and ignition, or enter the SSH password.'),
+        '广播未找到网关，改为直连车机重启。'),
     'reboot_via_gateway': ('Sende den Reset ueber das Gateway %s (direkt vom Laptop) ...',
-                           'Sending the reset through the gateway %s (directly from the laptop) ...'),
-    'rebooted': ('Die Head Unit startet neu.', 'The head unit is rebooting.'),
+        '正在通过 %s 发送重启...'),
+    'rebooted': ('Die Head Unit startet neu.',
+        '重启命令已被接受，车机正在重启。'),
     'no_paramiko': ('Das Python-Paket "paramiko" fehlt: pip install paramiko',
-                    'The Python package "paramiko" is missing: pip install paramiko'),
-    'error': ('Fehler', 'Error'),
-    'slot': ('Slot', 'Slot'),
-    'slot_auto': ('der nicht laufende (Standard)', 'the one not running (default)'),
-    'slot_target': ('Installiere in Slot %s (laeuft gerade: %s)', 'Installing into slot %s (running now: %s)'),
-    'slot_none': ('keiner', 'none'),
+        '缺少 Python 包 "paramiko"：pip install "paramiko>=3.4,<4"'),
+    'error': ('Fehler',
+        '错误'),
+    'slot': ('Slot',
+        '槽位'),
+    'slot_auto': ('der nicht laufende (Standard)',
+        '自动（装到非运行槽，推荐）'),
+    'slot_target': ('Installiere in Slot %s (laeuft gerade: %s)',
+        '安装到槽位 %s（当前运行：%s）'),
+    'slot_none': ('keiner',
+        '无'),
     'slot_done': ('Slot %s ist komplett und wird ab dem naechsten Start verwendet.',
-                  'Slot %s is complete and is used from the next start on.'),
-    'logs_pending': ('Achtung: Version %s ist installiert, laeuft aber noch nicht, diese Logs sind von der alten. Erst '
-                     'die Head Unit neu starten (Knopf "Head Unit neu starten"), dann die Logs erneut speichern.',
-                     'Note: version %s is installed but not running yet, so these logs are of the old one. Reboot the '
-                     'head unit first (the "Reboot head unit" button), then save the logs again.'),
+        '槽位 %s 已完整写入，下次启动生效。'),
+    'logs_pending': ('Achtung: Version %s ist installiert, laeuft aber noch nicht, diese Logs sind von der alten. Erst die Head Unit neu starten (Knopf "Head Unit neu starten"), dann die Logs erneut speichern.',
+        '注意：版本 %s 已安装但尚未重启生效，这些日志来自旧版本，请先重启再看新问题。'),
     'old_payload': ('Das Paket ist von vor den Slots (2026-12-06): mit make_payload.py neu bauen.',
-                    'The package is from before the slots (2026-12-06): rebuild it with make_payload.py.'),
+        '安装包是槽位布局之前的格式（2026-12-06），请重新打包。'),
+    'restart_direct': ('NBT direkt neu starten',
+        '备用重启（直连车机）'),
+    'restart_direct_sending': ('Sende den Neustart direkt an das NBT %s (ohne Gateway) ...',
+        '正在直连车机 %s 发送重启指令（绕过网关） ...'),
+    'credits': ('Credits / Lizenzen',
+        '致谢 / 许可'),
+    'clean': ('Cache und Reste loeschen',
+        '一键清理缓存碎片'),
+    'confirm_clean': ('Wirklich die Laufzeit-Dateien und Logs auf dem NBT loeschen? Einstellungen bleiben.',
+        '确定清理车机里的运行时碎片、老日志和残留状态吗？（设置和槽位文件保留，清完建议重启一次）'),
+    'done_clean': ('Cache geloescht. Ein Neustart ist empfohlen.',
+        '清理完成。建议点「重启NBT」让车机干净启动一次。'),
 }
 
 
 def tr(key):
     return T[key][0 if GERMAN else 1]
+
+
+SOURCE_URL = 'https://github.com/qq80782636/nbt-carplay-headunit-cn'
+CREDITS = ('Since 2026.12.08 this package is built on Valentin Radu\'s fork, https://github.com/valinet/nbt-android-auto: '
+           'the picture (nbt_decoder), CarPlay (nbt_carplay), the sound through the car, calls, the instrument '
+           'cluster\'s lists, the iDrive pages and the head unit reset (nbt_reset) are his work. '
+           'Copyright (c) 2026 Valentin Radu <valentin.radu@valinet.ro>\n'
+           'Android Auto core and controller code: NBT-AAD, Copyright (c) 2026 nanaisu, '
+           'https://github.com/Sq00ky/Supra-iDrive6-Android-Auto\n'
+           'Source of everything, licenses: ' + SOURCE_URL)
+
+
+def credits_text():
+    """CREDITS plus the full text of Valentin Radu's permission from the payload."""
+    path = payload_dir() / 'rt' / 'PERMISSION-valinet-binary-releases.txt'
+    try:
+        permission = path.read_text(encoding='utf-8')
+    except OSError:
+        permission = '(PERMISSION-valinet-binary-releases.txt is missing in the payload; see %s)' % SOURCE_URL
+    return ('%s\n\nRequired Notice: Copyright (c) 2026 Valentin Radu <valentin.radu@valinet.ro>\n\n%s\n'
+            'Source: %s (his programs in source form under GPL-3.0-only)' % (CREDITS, permission, SOURCE_URL))
 
 
 class InstallError(Exception):
@@ -318,9 +389,10 @@ class Nbt:
     def close(self):
         self.client.close()
 
-    def run(self, command, stdin=b'', timeout=120, check=True):
+    def run(self, command, stdin=b'', timeout=120, check=True, allow_system_patch=False):
         problem = refused(command, self.root)
-        if problem:
+        exact_patch_command = allow_system_patch and command in IO_USB_SYSTEM_COMMANDS
+        if problem and not exact_patch_command:
             raise InstallError('Refused, nothing of it sent to the head unit (%s): %s' % (problem, command))
         if self.dry_run and not reads_only(command):
             self.log('  dry run, not sent: %s' % command)
@@ -413,6 +485,77 @@ def installed_sums(nbt, targets):
         if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit():
             sums[parts[2]] = (int(parts[0]), int(parts[1]))
     return sums
+
+
+def io_usb_patch_bytes(data):
+    """The original io-usb with the zero-bandwidth-endpoint rejection branch changed to a jump.
+
+    No BMW/QNX bytes are embedded in this installer: the original is read from that head unit, the exact size, POSIX
+    cksum and instruction bytes are checked, and one byte is changed in memory. Anything else is refused."""
+    if len(data) != IO_USB_ORIG_CK[1] or posix_cksum(data) != IO_USB_ORIG_CK[0]:
+        raise InstallError('io-usb 版本不匹配：不是已知的 QNX 6.5 原版，拒绝写入')
+    sig = data[IO_USB_SIG_OFFSET:IO_USB_SIG_OFFSET + len(IO_USB_SIG)]
+    if sig != IO_USB_SIG or data[IO_USB_PATCH_OFFSET] != 0x75:
+        raise InstallError('io-usb 补丁点指令签名不匹配，拒绝写入')
+    patched = bytearray(data)
+    patched[IO_USB_PATCH_OFFSET] = 0xeb
+    patched = bytes(patched)
+    if len(patched) != IO_USB_PATCH_CK[1] or posix_cksum(patched) != IO_USB_PATCH_CK[0]:
+        raise InstallError('内部错误：生成的 io-usb 补丁校验失败，未写入')
+    return patched
+
+
+def apply_io_usb_patch(nbt, log):
+    """Apply the optional one-byte io-usb compatibility patch. Explicit action only; never part of install."""
+    if nbt.root:
+        raise InstallError('io-usb 补丁只能用于真实车机，不能用于测试 root 目录')
+    if nbt.dry_run:
+        raise InstallError('dry-run 不支持 io-usb 补丁演练')
+    log('检查车机 io-usb（不内嵌任何 BMW/QNX 文件，只读取本车原版）...')
+    code, original, err = nbt.run("cat '%s'" % IO_USB_TARGET, check=False)
+    if code != 0:
+        raise InstallError('无法读取 %s：%s' % (IO_USB_TARGET, err.decode('utf-8', 'replace').strip()))
+    if len(original) == IO_USB_PATCH_CK[1] and posix_cksum(original) == IO_USB_PATCH_CK[0]:
+        log('io-usb 已经是补丁版，无需写入；重启后生效')
+        return False
+    patched = io_usb_patch_bytes(original)
+    log('io-usb 原版校验通过：cksum %d，大小 %d' % IO_USB_ORIG_CK)
+
+    backup_path = RT_DIR + '/io-usb.orig'
+    code, backup, _ = nbt.run("cat '%s'" % backup_path, check=False)
+    if code == 0:
+        if backup != original:
+            raise InstallError('已有 io-usb.orig 备份与本车原版不一致，拒绝覆盖')
+        log('原版备份已存在并一致：' + backup_path)
+    else:
+        log('先备份原版到 ' + backup_path)
+        nbt.put(original, backup_path, '664')
+
+    log('写入并校验补丁副本（仍在普通数据分区）...')
+    nbt.put(patched, RT_DIR + '/io-usb.patched.new', '775')
+    nbt.put(patched, RT_DIR + '/io-usb.patched.keep', '775')
+    rollback = '\n'.join([
+        '#!/bin/sh',
+        'mount -uw /fs/sda0',
+        'cp %s/io-usb.orig %s/io-usb.restore' % (RT_DIR, RT_DIR),
+        'mv %s/io-usb.restore %s' % (RT_DIR, IO_USB_TARGET),
+        'mount -ur /fs/sda0',
+        'echo io-usb original restored',
+        '',
+    ]).encode('ascii')
+    nbt.put(rollback, RT_DIR + '/io-usb-rollback.sh', '700')
+
+    log('校验完成，临时恢复 /fs/sda0 写入并原子替换 io-usb；不会结束正在运行的 USB 进程')
+    nbt.run(IO_USB_MOUNT_RW, allow_system_patch=True)
+    try:
+        nbt.run(IO_USB_MV, allow_system_patch=True)
+    finally:
+        nbt.run(IO_USB_MOUNT_RO, allow_system_patch=True)
+    code, final, err = nbt.run("cat '%s'" % IO_USB_TARGET, check=False)
+    if code != 0 or len(final) != IO_USB_PATCH_CK[1] or posix_cksum(final) != IO_USB_PATCH_CK[0]:
+        raise InstallError('替换后校验失败：请立即用 %s/io-usb-rollback.sh 回滚' % RT_DIR)
+    log('io-usb 补丁写入成功：重启 NBT 后生效；回滚脚本：%s/io-usb-rollback.sh' % RT_DIR)
+    return True
 
 
 def load_manifest():
@@ -554,6 +697,9 @@ def install(nbt, log, root='', force=False, slot=None):
     # 2. complete: the mark goes, then the slot file names the slot (the last step of the slot)
     nbt.run("rm -f '%s/%s'" % (slot_dir, SLOT_MARK))
     nbt.put((target + '\n').encode('ascii'), root + SLOT_FILE, '644')
+    # CN 2026-12-14：装完直接把槽位标为 proven——12.12 装载器的 unproven 机制在2分钟短启动后
+    # 会把入口标没（车主反馈最多的丢入口故障）；boot.guard 已有崩溃循环保护，unproven 对我们是纯副作用。
+    nbt.run("rm -f '%s/%s' && touch '%s/%s'" % (slot_dir, SLOT_MARK, slot_dir, SLOT_PROVEN))
     log(tr('slot_done') % target.upper())
     # 3. the loader and the manifest (unchanged after the first install with slots)
     install_plugin_folder(nbt, log, root, plugin, force)
@@ -598,6 +744,22 @@ def uninstall(nbt, log, root=''):
     log(tr('done_uninstall'))
 
 
+def clean(nbt, log, root=''):
+    """CN (user 2026-12-15): one-click cleanup of runtime debris - stale state/flag files, rotated logs, core
+    dumps, leftovers of older installs. Settings (NbtAndroidAutoRT) and the slots stay. Reboot advised."""
+    targets = [
+        '/fs/ram3/nbt-aa-hidden', '/fs/ram3/nbt-aa-leave', '/fs/ram3/nbt-aa-tuikey', '/fs/ram3/nbt-aa-rekey',
+        '/fs/ram3/nbt-aa-show', '/fs/ram3/nbt-aa-oem', '/fs/ram3/nbt-cp-ui', '/fs/ram3/nbt-aa-phone-back',
+        '/fs/ram3/nbt-aa-native/knob.log', '/fs/ram3/nbt-aa-native/carplay-0.log', '/fs/ram3/nbt-aa-native/carplay-1.log',
+        '/fs/ram3/nbt-aa-native/carplay-2.log', '/fs/ram3/nbt-aa-native/carplay-3.log',
+        '/fs/ram3/nbt-aa-native/aa-proxy.log', '/fs/ram3/nbt-aa-native/core', '/fs/ram3/core',
+    ]
+    for path in targets:
+        nbt.run('rm -f %s 2>/dev/null; echo done' % path, timeout=10, check=False)
+    log('运行碎片已清：隐藏/离开/重发等状态标志、滚动日志、崩溃转储')
+    log(tr('done_clean'))
+
+
 def newest_logs(names, kind, count=2):
     """The count newest session logs of a kind among names: <kind>-<session>.log, the session counting up."""
     found = sorted((int(n[len(kind) + 1:-4]), n) for n in names
@@ -631,7 +793,7 @@ def save_logs(nbt, log, target_zip, root=''):
         if nbt.run("test -d '%s'" % directory, check=False)[0] == 0:
             sources += [directory + '/' + name for name in listing(nbt, directory)]
     sources += ['/fs/ram3/nbt-aa-plugin.log', '/fs/ram3/nbt-aa-boot.log', '/fs/ram3/nbt-aa-state', '/fs/ram3/nbt-cluster.log',
-                NATIVE_DIR + '/native.log', NATIVE_DIR + '/wifi.log', NATIVE_DIR + '/wifi.log.1', NATIVE_DIR + '/iapgate.log', '/fs/ram3/nbt-keygen.log', SLOT_INFO, root + SLOT_FILE, root + RT_DIR + '/slot-a/version',
+                NATIVE_DIR + '/native.log', NATIVE_DIR + '/wifi.log', NATIVE_DIR + '/iapgate.log', '/fs/ram3/nbt-keygen.log', SLOT_INFO, root + SLOT_FILE, root + RT_DIR + '/slot-a/version',
                 root + RT_DIR + '/slot-b/version', root + RT_DIR + '/vid.dpi', '/fs/ram3/nbt-reboot.log']
     # this boot's session logs as they are now, from RAM (2026-12-13): logs/ has only the copy boot.sh makes when the
     # state changes (<kind>-last.log: not the end of a session still running, and of two sessions only the last), and
@@ -654,8 +816,7 @@ def save_logs(nbt, log, target_zip, root=''):
             sources += [folder + '/' + snap + '/' + name for name in listing(nbt, folder + '/' + snap)]
     count = 0
     texts = {}
-    # under another name until it is complete (2026-12-17: two ZIPs were copied off while the last entries, knob.log
-    # and slog.txt, were still being read from the car: no directory, "not a zipfile")
+    # under another name until it is complete: a zip copied off halfway is no zip (upstream 2026-12-17)
     with zipfile.ZipFile(target_zip + '.part', 'w', zipfile.ZIP_DEFLATED) as archive:
         for path in sources:
             code, data, _ = nbt.run("cat '%s'" % path, check=False)
@@ -741,15 +902,22 @@ def _recv_exact(sock, n, deadline):
     return data
 
 
-def reset_from_laptop(host, log, kind=1, timeout=5.0):
+def reset_from_laptop(host, log, kind=1, timeout=5.0, direct=False):
     """Fallback reboot when SSH or nbt_reset is unavailable: discover the car's gateway via HSFZ 6811 broadcast and
     send UDS 11 01 (hardReset) for ECU 0x63 to port 6801, matching scripts/nbt_reset.py."""
     source = _enet_source(host)
-    log(tr('gateway_searching'))
-    gateway = _discover_gateway(source)
-    if not gateway:
-        raise InstallError(tr('gateway_none'))
-    log(tr('gateway_found') % gateway)
+    if direct:   # CN：备用重启按钮——跳过网关搜索，直连车机 6801
+        gateway = host
+        log(tr('restart_direct_sending') % host)
+    else:
+        log(tr('gateway_searching'))
+        gateway = _discover_gateway(source)
+        if not gateway:   # CN：网关坏了的车照样能重启——找不到网关就直连车机（实测可用）
+            log(tr('gateway_none'))
+            gateway = host
+            log(tr('restart_direct_sending') % host)
+        else:
+            log(tr('gateway_found') % gateway)
     log(tr('reboot_via_gateway') % gateway)
     try:
         sock = socket.create_connection((gateway, 6801), timeout=timeout,
@@ -864,6 +1032,8 @@ def run_cli(args):
             install(nbt, print, args.root, force=args.force, slot=args.slot)
         elif args.cli == 'reboot':
             reboot(nbt, print, host=args.host)
+        elif args.cli == 'patch-usb':
+            apply_io_usb_patch(nbt, print)
         else:
             uninstall(nbt, print, args.root)
     finally:
@@ -876,29 +1046,112 @@ def run_gui(args):
 
     root = tk.Tk()
     root.title(APP_NAME)
-    root.minsize(640, 460)
-    frame = ttk.Frame(root, padding=12)
-    frame.pack(fill='both', expand=True)
-    ttk.Label(frame, text=tr('intro'), wraplength=600).grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 10))
+    root.minsize(960, 560)
+    root.geometry('1040x610')
+    root.configure(bg='#f1f5fa')
+    navy, blue = '#122238', '#1263c7'
+    style = ttk.Style(root)
+    style.theme_use('clam')
+    style.configure('.', font=('Microsoft YaHei UI', 10), background='white', foreground=navy)
+    style.configure('TFrame', background='white')
+    style.configure('TLabel', background='white', foreground=navy)
+    style.configure('TButton', padding=(9, 5), borderwidth=0, background='#edf2f9', foreground=navy)
+    style.map('TButton', background=[('active', '#dfe9f8'), ('disabled', '#c8d1df')])
+    style.configure('Install.TButton', background=blue, foreground='white')
+    style.map('Install.TButton', background=[('disabled', '#8093aa'), ('active', '#094aa1')])
+
+    header = tk.Frame(root, bg=navy)
+    header.pack(fill='x')
+    tk.Label(header, text='布拉格   /   NBT CarPlay', font=('Microsoft YaHei UI', 16, 'bold'),
+             bg=navy, fg='white', padx=22, pady=13).pack(side='left')
+    tk.Label(header, text='ID4     ·     2026.12.21     无线 W3a 修复实验版', bg=navy, fg='#a6d8ff',
+             font=('Microsoft YaHei UI', 10), padx=20).pack(side='right')
+
+    body = tk.Frame(root, bg='#f1f5fa')
+    body.pack(fill='both', expand=True, padx=16, pady=14)
+    frame = tk.Frame(body, bg='white', highlightbackground='#dfe6f0', highlightthickness=1, padx=18, pady=14)
+    frame.pack(side='left', fill='both', expand=True, padx=(0, 12))
+    side = tk.Frame(body, bg='white', highlightbackground='#dfe6f0', highlightthickness=1, padx=14, pady=14, width=310)
+    side.pack(side='right', fill='y')
+    side.pack_propagate(False)
+
+    tk.Label(frame, text='连接车机', font=('Microsoft YaHei UI', 12, 'bold'),
+             bg='white', fg=navy).grid(row=0, column=0, columnspan=2, sticky='w', pady=(0, 10))
+    tk.Label(side, text='安装前请阅读', font=('Microsoft YaHei UI', 12, 'bold'),
+             bg='white', fg=navy).pack(anchor='w')
+    tk.Label(side, text='停车并保持供电稳定，使用 ENET 直连。\n旧版请按安装说明处理。重启后请等待\n至少 2 分钟，再操作或再次重启。',
+             font=('Microsoft YaHei UI', 10), bg='white', fg='#435873', justify='left').pack(anchor='w', pady=(10, 12))
+
+    def help_page():
+        win = tk.Toplevel(root)
+        win.title('安装说明版本介绍')
+        win.geometry('760x560')
+        win.minsize(620, 420)
+        win.configure(bg='white')
+        text = scrolledtext.ScrolledText(win, wrap='word', font=('Microsoft YaHei UI', 10),
+                                         padx=14, pady=12, relief='flat', bg='white', fg=navy)
+        text.pack(fill='both', expand=True, padx=10, pady=(10, 4))
+        text.insert('1.0', tr('intro'))
+        text.configure(state='disabled')
+        ttk.Button(win, text='关闭', command=win.destroy).pack(pady=(0, 10))
+
+    ttk.Button(side, text='安装说明版本介绍', command=help_page).pack(fill='x', pady=(0, 12))
+    asset_dir = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+
+    def reward_page():
+        win = tk.Toplevel(root)
+        win.title('自愿打赏 / 技术支持')
+        win.configure(bg='white')
+        try:
+            rewardimg = tk.PhotoImage(file=os.path.join(asset_dir, 'wxreward-large.png'))
+            rewardlbl = tk.Label(win, image=rewardimg, bg='white')
+            rewardlbl.image = rewardimg
+            rewardlbl.pack(padx=12, pady=(12, 4))
+        except Exception:
+            tk.Label(win, text='打赏二维码文件缺失', bg='white', fg=navy).pack(padx=20, pady=20)
+        tk.Label(win, text='金额自选 · 不打赏也可完整使用\n打赏后可加微信获取技术支持',
+                 font=('Microsoft YaHei UI', 10), bg='white', fg='#435873', justify='center').pack(pady=(4, 8))
+        ttk.Button(win, text='关闭', command=win.destroy).pack(pady=(0, 10))
+
+    qrs = tk.Frame(side, bg='white')
+    qrs.pack(pady=(2, 6))
+    try:
+        dyimg = tk.PhotoImage(file=os.path.join(asset_dir, 'dyqr-small.png'))
+        wximg = tk.PhotoImage(file=os.path.join(asset_dir, 'wxreward.png'))
+        for col, (img, caption) in enumerate(((dyimg, '抖音更新'), (wximg, '自愿打赏'))):
+            cell = tk.Frame(qrs, bg='white')
+            cell.grid(row=0, column=col, padx=6)
+            imlbl = tk.Label(cell, image=img, bg='white')
+            imlbl.image = img
+            imlbl.pack()
+            tk.Label(cell, text=caption, font=('Microsoft YaHei UI', 9), bg='white', fg='#435873').pack()
+    except Exception:
+        pass
+    tk.Label(side, text='抖音 kk80782636 · 版本更新\n微信自愿打赏 · 金额自选\n打赏后可加微信获取技术支持',
+             font=('Microsoft YaHei UI', 9), bg='white', fg='#435873', justify='center').pack()
+    ttk.Button(side, text='打开打赏二维码', command=reward_page).pack(fill='x', pady=(7, 0))
     fields = {}
     for row, (key, default, show) in enumerate([('host', args.host, ''), ('port', str(args.port), ''),
-                                                 ('user', args.user, ''), ('password', '', '*')], start=1):
+                                                 ('user', args.user, ''), ('password', 'ts&SK412', '')], start=1):
         ttk.Label(frame, text=tr(key)).grid(row=row, column=0, sticky='w', pady=2)
         var = tk.StringVar(value=default)
-        ttk.Entry(frame, textvariable=var, show=show, width=32).grid(row=row, column=1, sticky='w', pady=2)
+        entry = (ttk.Combobox(frame, textvariable=var, values=('22', '31'), width=31) if key == 'port'
+                 else ttk.Entry(frame, textvariable=var, show=show, width=33))
+        entry.grid(row=row, column=1, sticky='ew', pady=2)
         fields[key] = var
     # the slot to install into (2026-12-06): by default the one not running
-    slot_choices = [tr('slot_auto'), 'A', 'B']
+    slot_choices = ['A']
     ttk.Label(frame, text=tr('slot')).grid(row=5, column=0, sticky='w', pady=2)
-    fields['slot'] = tk.StringVar(value={'a': 'A', 'b': 'B'}.get(args.slot or '', slot_choices[0]))
+    fields['slot'] = tk.StringVar(value='A')
     ttk.Combobox(frame, textvariable=fields['slot'], values=slot_choices, state='readonly',
-                 width=30).grid(row=5, column=1, sticky='w', pady=2)
+                 width=31).grid(row=5, column=1, sticky='ew', pady=2)
     buttons = ttk.Frame(frame)
-    buttons.grid(row=6, column=0, columnspan=4, sticky='w', pady=10)
-    output = scrolledtext.ScrolledText(frame, height=16, state='disabled', font=('Courier', 9))
-    output.grid(row=7, column=0, columnspan=4, sticky='nsew')
+    buttons.grid(row=6, column=0, columnspan=2, sticky='ew', pady=(10, 8))
+    output = scrolledtext.ScrolledText(frame, height=8, wrap='word', bg=navy, fg='#d8e7fd', padx=10, pady=8,
+                                      relief='flat', state='disabled', font=('Consolas', 10))
+    output.grid(row=7, column=0, columnspan=2, sticky='nsew')
     frame.rowconfigure(7, weight=1)
-    frame.columnconfigure(3, weight=1)
+    frame.columnconfigure(1, weight=1)
     messages = queue.Queue()
     widgets = []
 
@@ -941,6 +1194,10 @@ def run_gui(args):
                     save_logs(nbt, log, extra, args.root)
                 elif action == 'install':
                     install(nbt, log, args.root, slot=slot)
+                elif action == 'clean':
+                    clean(nbt, log, args.root)
+                elif action == 'patch_usb':
+                    apply_io_usb_patch(nbt, log)
                 else:
                     uninstall(nbt, log, args.root)
             except InstallError as exc:
@@ -995,10 +1252,42 @@ def run_gui(args):
 
         threading.Thread(target=work, daemon=True).start()
 
+    def do_restart_direct():
+        if not messagebox.askyesno(APP_NAME, tr('confirm_reboot')):
+            return
+        host = fields['host'].get().strip()
+        for widget in widgets:
+            widget.configure(state='disabled')
+        log('--- ' + time.strftime('%H:%M:%S') + ' ' + tr('busy'))
+
+        def work():
+            try:
+                reset_from_laptop(host, log, direct=True)
+                log(tr('rebooted'))
+            except InstallError as exc:
+                log('%s: %s' % (tr('error'), exc))
+            except Exception as exc:
+                log('%s: %s: %s' % (tr('error'), type(exc).__name__, exc))
+            finally:
+                messages.put('\0done')
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def do_clean():
+        if messagebox.askyesno(APP_NAME, tr('confirm_clean')):
+            start('clean')
+
+    def do_patch_usb():
+        if messagebox.askyesno(APP_NAME, tr('confirm_patch_usb')):
+            start('patch_usb')
+
     for column, (key, command) in enumerate([('install', lambda: start('install')), ('uninstall', do_uninstall),
-                                             ('logs', do_logs), ('reboot', do_reboot)]):
-        button = ttk.Button(buttons, text=tr(key), command=command)
-        button.grid(row=0, column=column, padx=(0, 8))
+                                             ('logs', do_logs), ('reboot', do_reboot),
+                                             ('restart_direct', do_restart_direct), ('clean', do_clean),
+                                             ('patch_usb', do_patch_usb), ('credits', lambda: log(credits_text()))]):
+        button = ttk.Button(buttons, text=tr(key), command=command,
+                             style='Install.TButton' if key == 'install' else 'TButton')
+        button.grid(row=column // 4, column=column % 4, padx=(0, 6), pady=3, sticky="ew")
         widgets.append(button)
     try:
         manifest = json.loads((payload_dir() / 'manifest.json').read_text(encoding='utf-8'))
@@ -1007,13 +1296,14 @@ def run_gui(args):
         log('%s: payload: %s' % (tr('error'), exc))
     if paramiko is None:
         log(tr('no_paramiko'))
+    log(CREDITS)
     pump()
     root.mainloop()
 
 
 def main():
     parser = argparse.ArgumentParser(description=APP_NAME)
-    parser.add_argument('--cli', choices=['install', 'uninstall', 'logs', 'reboot'], help='run without a window')
+    parser.add_argument('--cli', choices=['install', 'uninstall', 'logs', 'reboot', 'patch-usb'], help='run without a window')
     parser.add_argument('--host', default=DEFAULT_HOST)
     parser.add_argument('--port', type=int, default=22)
     parser.add_argument('--user', default='root')

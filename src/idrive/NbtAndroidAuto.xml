@@ -318,7 +318,7 @@
       <textIdModel id="1046" textId="151" preinst="false"/>
       <textIdModel id="1051" textId="153" preinst="false"/>
       <!-- page 13's session stage, two lines (plugin) -->
-      <raDataModel id="1086"/>
+      <textIdModel id="1086" textId="299" preinst="false"/>   <!-- CN: the step line is a text id, so Chinese survives the Latin-1 runtime text -->
       <raDataModel id="1087"/>
       <!-- Logging (page 56): the row and the title, the checkbox, four grey lines (free text, English only; plugin) and
            the note on the * -->
@@ -419,297 +419,297 @@
       <!-- textModel 759: the title of iDrive's option panel (CarPlay / Android Auto; without it the panel said "CD/DVD") -->
       <terminalUI action="726" id="13" textModel="759">
         <components>
-          <label id="41" model="761" text="                              Connect phone via USB"/>
+          <label id="41" model="761" text="                              请用USB连接手机"/>
           <!-- the session's stage (user 2026-12-07, English only, free text): in place of label 41 on two lines while a
                session is being set up (native_service, nbt_carplay, oneplus_native write /fs/ram3/nbt-aa-step); the
                second line stays empty otherwise (plugin) -->
           <label id="1084" model="1086" text=""><properties><property id="3" value="false"/></properties></label>
           <label id="1085" model="1087" text=""/>
-          <label id="848" model="762" text="                              Press OPTION for"/>
-          <label id="849" model="763" text="                              Settings."/>
-          <label id="987" model="988" text="                              Hold BACK to go to"/>
-          <label id="989" model="990" text="                              previous screen in iDrive."/>
+          <label id="848" model="762" text="                              按OPTION进入"/>
+          <label id="849" model="763" text="                              设置。"/>
+          <label id="987" model="988" text="                              按住BACK返回"/>
+          <label id="989" model="990" text="                              iDrive上一页面。"/>
         </components>
         <!-- OPTION in Android Auto / CarPlay (user 2026-11-28): iDrive's option panel of this state (as hmiStates'
              optionComponents in BMW's RHMI layouts), only Settings: page 40, BACK there goes back to this page -->
         <optionComponents>
-          <button id="829" action="704" model="758" text="Settings"/>
+          <button id="829" action="704" model="758" text="设置"/>
         </optionComponents>
       </terminalUI>
       <!-- * = applies after a reboot. The texts (owner 2026-12-21): at most 45 characters, so none is cut off (a row
            shows about 50, a checkbox's a little less, car photos of 2026-12-21); each page a topic -->
-      <hmiState id="40" parentId="13" textModel="751" text="Settings">
+      <hmiState id="40" parentId="13" textModel="751" text="设置">
         <components>
-          <checkbox id="827" action="702" model="790" text="Connect automatically when plugged in"/>
+          <checkbox id="827" action="702" model="790" text="设备插入时自动连接"/>
           <!-- its text by the choice (plugin), opens page 46 -->
-          <button id="910" action="911" model="912" text="Open when connected: At startup"/>
+          <button id="910" action="911" model="912" text="连接时打开：启动时"/>
           <!-- its text by the phone (model 757: "Listen to CarPlay" / "Listen to Android Auto"; user 2026-12-06: the only
                setting whose text follows the phone, as it changes while the driver uses the system) -->
-          <checkbox id="828" action="703" model="791" textModel="757" text="Listen to CarPlay / Android Auto"/>
+          <checkbox id="828" action="703" model="791" textModel="757" text="收听CarPlay/AA音频"/>
           <!-- user 2026-12-08: resume playback when returning to CarPlay / Android Auto if it was playing when left -->
-          <checkbox id="1110" action="1108" model="1109" text="Resume playback when coming back"/>
+          <checkbox id="1110" action="1108" model="1109" text="返回时恢复播放"/>
           <!-- also without a session (2026-12-06): with no menu entry, this is the way in -->
-          <checkbox id="822" action="712" model="793" text="Hold BACK to open CarPlay / Android Auto"/>
-          <checkbox id="823" action="713" model="794" text="Show Trip / Vehicle overlay"/>
+          <checkbox id="822" action="712" model="793" text="长按BACK键打开CarPlay/AA"/>
+          <checkbox id="823" action="713" model="794" text="显示行程/车辆信息浮层"/>
           <!-- the topics (2026-12-14: Features, Compatibility, Advanced; 2026-12-21: Features split into Navigation,
                Wireless, Sound, Display and Buttons) -->
-          <button id="2804" action="2802" model="2800" text="Navigation"/>
-          <button id="3711" action="3701" model="3721" text="Wireless"/>
-          <button id="3712" action="3702" model="3722" text="Sound"/>
-          <button id="3713" action="3703" model="3723" text="Display"/>
-          <button id="3714" action="3704" model="3724" text="Buttons"/>
-          <button id="2805" action="2803" model="2801" text="Compatibility"/>
-          <button id="825" action="715" model="752" text="Advanced"/>
+          <button id="2804" action="2802" model="2800" text="导航"/>
+          <button id="3711" action="3701" model="3721" text="无线"/>
+          <button id="3712" action="3702" model="3722" text="声音"/>
+          <button id="3713" action="3703" model="3723" text="显示"/>
+          <button id="3714" action="3704" model="3724" text="按键"/>
+          <button id="2805" action="2803" model="2801" text="兼容性"/>
+          <button id="825" action="715" model="752" text="高级设置"/>
           <!-- page 52 (user 2026-12-06) -->
-          <button id="1025" action="1026" model="1027" text="About"/>
+          <button id="1025" action="1026" model="1027" text="关于"/>
         </components>
       </hmiState>
-      <hmiState id="42" parentId="40" textModel="752" text="Advanced">
+      <hmiState id="42" parentId="40" textModel="752" text="高级设置">
         <components>
           <!-- user 2026-12-06: the rows that open a page first (Logging the last of them, user 2026-12-07), then the
                checkboxes, Android Auto DPI and Reboot last (user 2026-12-08; the first selectable row gets the focus
                when the page opens, and the plugin XML has no attribute for another one) -->
           <!-- Logging (user 2026-12-07): opens page 56, persistent logging -->
-          <button id="1088" action="1089" model="1090" text="Logging"/>
+          <button id="1088" action="1089" model="1090" text="日志"/>
           <!-- Dead reckoning (user 2026-12-15): opens page 61; greyed out while "Car's GPS for the phone's maps" is off -->
-          <button id="3100" action="3101" model="3102" text="Dead reckoning"/>
+          <button id="3100" action="3101" model="3102" text="航位推算"/>
           <!-- iDrive in the browser (nbt_remote), off by default; unticked nothing of it runs -->
-          <checkbox id="3300" action="3301" model="3302" text="Enable web server"/>
-          <checkbox id="833" action="723" model="798" text="Show frame rate overlay"/>
+          <checkbox id="3300" action="3301" model="3302" text="启用网页服务器"/>
+          <checkbox id="833" action="723" model="798" text="显示帧率浮层"/>
           <!-- the picture stays hidden (nbt_decoder), to watch what iDrive does on our pages -->
-          <checkbox id="835" action="725" model="789" text="Hide the phone's picture (debug)"/>
+          <checkbox id="835" action="725" model="789" text="隐藏手机画面（调试）"/>
           <!-- a gauge (user 2026-12-08): Android Auto's DPI, 100 .. 200 in 10 DPI steps, 150 (the default) at the centre;
                its text by the value (plugin); right above Reset and Reboot (user 2026-12-08) -->
           <gauge action="1105" id="1104" model="1107" textModel="1106"/>
-          <button id="826" action="716" model="753" text="Reset"/>
-          <button id="86" action="80" model="82" text="Reboot"/>
+          <button id="826" action="716" model="753" text="重置"/>
+          <button id="86" action="80" model="82" text="重启"/>
         </components>
       </hmiState>
       <!-- Navigation (Features until 2026-12-21): the cluster's and HUD's guidance. The rows of one cluster only are
            hidden while nbt_cluster says the other one is there (settings.hpp kOneCluster, owner 2026-12-21); all are
            shown before it knows. The arrows' options are greyed out while the arrows are off (plugin) -->
-      <hmiState id="58" parentId="40" textModel="2800" text="Navigation">
+      <hmiState id="58" parentId="40" textModel="2800" text="导航">
         <components>
           <!-- grey, as page 44's question: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
-          <label id="900" model="901" text="* applies after Advanced &gt; Reboot"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <checkbox id="1130" action="1131" model="1132" text="Navigation arrows in cluster / HUD"/>
-          <checkbox id="1133" action="1134" model="1135" text="Waze arrows from the CarPlay picture"/>
+          <label id="900" model="901" text="* 在高级设置>重启后生效"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <checkbox id="1130" action="1131" model="1132" text="仪表/HUD导航箭头"/>
+          <checkbox id="1133" action="1134" model="1135" text="从CarPlay画面读取Waze箭头"/>
           <!-- the plug-in's own arrows, not BMW's shapes -->
-          <checkbox id="3600" action="3601" model="3602" text="Own arrows instead of BMW's *"/>
-          <checkbox id="2006" action="2007" model="2008" text="Prefer street names to road numbers"/>
+          <checkbox id="3600" action="3601" model="3602" text="自绘箭头替代宝马箭头 *"/>
+          <checkbox id="2006" action="2007" model="2008" text="优先显示路名而非道路编号"/>
           <!-- where the speed limit sign shows (page 60), its text by the choice; also greyed out while the Waze arrows
                are off (plugin) -->
-          <button id="2009" action="2010" model="2011" text="Phone map speed limit: Off"/>
+          <button id="2009" action="2010" model="2011" text="手机地图限速：关"/>
           <!-- the 6WB's HUD (82/02); nothing on a 6WA -->
-          <checkbox id="2012" action="2013" model="2014" text="6WB: navigation in the HUD *"/>
+          <checkbox id="2012" action="2013" model="2014" text="6WB：HUD中显示导航 *"/>
           <!-- a 6WA whose BMW navigation uses 0x04/0x05, 0x0C, 0x10, 0x0D -->
-          <checkbox id="2000" action="2001" model="2002" text="6WA: alternative layout (some F10/F11/F15) *"/>
-          <checkbox id="2003" action="2004" model="2005" text="6WA: show lane arrows"/>
+          <checkbox id="2000" action="2001" model="2002" text="6WA：替代布局（部分F10/F11/F15）*"/>
+          <checkbox id="2003" action="2004" model="2005" text="6WA：显示车道箭头"/>
           <!-- Modern 3D perspective HUD layout (off = Regular BMW layout); live -->
-          <checkbox id="3400" action="3401" model="3402" text="6WA: modern 3D HUD layout"/>
+          <checkbox id="3400" action="3401" model="3402" text="6WA：现代3D HUD布局"/>
           <!-- HUD top line (page 63): Street name / ETA + distance / ETA + time / Off; live -->
-          <button id="3403" action="3404" model="3405" text="6WA HUD top line: Street name"/>
+          <button id="3403" action="3404" model="3405" text="6WA HUD顶行：路名"/>
           <!-- the car's position to the phone's maps instead of the phone's GPS -->
-          <checkbox id="3000" action="3001" model="3002" text="Car's GPS for the phone's maps *"/>
+          <checkbox id="3000" action="3001" model="3002" text="手机地图使用车载GPS *"/>
         </components>
       </hmiState>
       <!-- Wireless: a USB Wi-Fi stick or the head unit's own module; the other two greyed out while it is off (plugin) -->
-      <hmiState id="65" parentId="40" textModel="3721" text="Wireless">
+      <hmiState id="65" parentId="40" textModel="3721" text="无线">
         <components>
-          <checkbox id="3200" action="3201" model="3202" text="Wireless CarPlay / Android Auto"/>
-          <checkbox id="3203" action="3204" model="3205" text="Use the head unit's own Wi-Fi"/>
-          <checkbox id="3206" action="3207" model="3208" text="Android Auto instead of CarPlay"/>
+          <checkbox id="3200" action="3201" model="3202" text="无线 CarPlay / Android Auto"/>
+          <checkbox id="3203" action="3204" model="3205" text="使用原车内置Wi-Fi（需天线）"/>
+          <checkbox id="3206" action="3207" model="3208" text="使用Android Auto而非CarPlay"/>
         </components>
       </hmiState>
-      <hmiState id="66" parentId="40" textModel="3722" text="Sound">
+      <hmiState id="66" parentId="40" textModel="3722" text="声音">
         <components>
           <!-- a gauge (user 2026-12-08): -24 .. +24 dB in 3 dB steps, live preview via changeAction 1111, text by value -->
           <gauge action="931" changeAction="1111" id="930" model="933" textModel="932"/>
-          <checkbox id="902" action="903" model="904" text="Resume playback when connected"/>
+          <checkbox id="902" action="903" model="904" text="连接时恢复播放"/>
           <!-- when a session ends, the audio source it started on comes back (nbt_knob) -->
-          <checkbox id="836" action="733" model="786" text="Restore audio source when disconnected"/>
+          <checkbox id="836" action="733" model="786" text="断开时恢复原车音源"/>
           <!-- navigation prompts always over b8, the music muted instead of mixed and ducked -->
-          <checkbox id="1117" action="1115" model="1116" text="Mute music during navigation prompts"/>
+          <checkbox id="1117" action="1115" model="1116" text="导航提示时音乐静音"/>
         </components>
       </hmiState>
-      <hmiState id="67" parentId="40" textModel="3723" text="Display">
+      <hmiState id="67" parentId="40" textModel="3723" text="显示">
         <components>
-          <label id="3730" model="901" text="* applies after Advanced &gt; Reboot"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <button id="974" action="975" model="976" text="Color scheme: Automatic (Low Beam)"/>
-          <button id="3501" action="3500" model="3502" text="Volume display: BMW"/>
+          <label id="3730" model="901" text="* 在高级设置>重启后生效"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <button id="974" action="975" model="976" text="配色方案：自动（近光灯）"/>
+          <button id="3501" action="3500" model="3502" text="音量显示：宝马样式"/>
           <!-- nbt_decoder's trip box on the right (the default) or the left, clear of the phone's navigation bar -->
-          <button id="1011" action="1012" model="1013" text="Trip / Vehicle overlay position: Right"/>
-          <checkbox id="824" action="714" model="795" text="Large Trip / Vehicle overlay"/>
+          <button id="1011" action="1012" model="1013" text="行程/车辆浮层位置：右"/>
+          <checkbox id="824" action="714" model="795" text="大号行程/车辆浮层"/>
           <!-- CarPlay's rounded corners (Android Auto has no such request); unticked square ones, from the next connection -->
-          <checkbox id="838" action="736" model="788" text="Rounded corners in CarPlay"/>
-          <checkbox id="821" action="711" model="792" text="Use the entire display width *"/>
+          <checkbox id="838" action="736" model="788" text="CarPlay圆角"/>
+          <checkbox id="821" action="711" model="792" text="使用整个屏幕宽度 *"/>
         </components>
       </hmiState>
-      <hmiState id="68" parentId="40" textModel="3724" text="Buttons">
+      <hmiState id="68" parentId="40" textModel="3724" text="按键">
         <components>
           <!-- the controller's MEDIA / TEL / NAV open the phone's own app (page 50); its text says which (plugin: texts
                113..120) -->
-          <button id="991" action="992" model="993" text="Forward buttons: None"/>
-          <checkbox id="905" action="906" model="907" text="Hold voice button for Siri / Assistant"/>
+          <button id="991" action="992" model="993" text="转发按键：无"/>
+          <checkbox id="905" action="906" model="907" text="长按语音键唤醒Siri/语音助手"/>
           <!-- Maintain Bluetooth unticked only (greyed out while it is ticked, plugin): the steering wheel's PHONE key
                shows the iPhone's favourites first in the cluster -->
-          <checkbox id="845" action="739" model="782" text="Phone key shows Favourites first"/>
+          <checkbox id="845" action="739" model="782" text="电话键先显示收藏"/>
           <!-- the car's icon in CarPlay / Android Auto: favourite button 8 instead of MENU -->
-          <checkbox id="847" action="741" model="784" text="BMW app icon opens favourite 8"/>
+          <checkbox id="847" action="741" model="784" text="宝马app图标打开收藏8"/>
         </components>
       </hmiState>
       <!-- Compatibility: settings for cars and phones that need them -->
-      <hmiState id="59" parentId="40" textModel="2801" text="Compatibility">
+      <hmiState id="59" parentId="40" textModel="2801" text="兼容性">
         <components>
-          <label id="2806" model="901" text="* applies after Advanced &gt; Reboot"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <button id="961" action="962" model="963" text="Driver side: Automatic"/>
+          <label id="2806" model="901" text="* 在高级设置>重启后生效"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <button id="961" action="962" model="963" text="驾驶位：自动"/>
           <!-- the main audio source the phone's sound plays as (2026-12-13): F3 (Online Entertainment, the default) or F6
                (as 2026.12.04); after a reboot, native_service -->
-          <button id="1118" action="1119" model="1120" text="Audio source *: F3 (Online Entertainment)"/>
+          <button id="1118" action="1119" model="1120" text="音源 *：F3（在线娱乐）"/>
           <!-- unticked (the default): the iPhone is offered 1000 mA; ticked 500, for cars where it leaves USB right after
                the offer (cp_iap2.c), from the next connection -->
-          <checkbox id="2600" action="2601" model="2602" text="500 mA for iPhones that keep reconnecting"/>
-          <checkbox id="2700" action="2701" model="2702" text="Enable MINI screen"/>
-          <checkbox id="831" action="721" model="796" text="Decode picture in software *"/>
-          <checkbox id="832" action="722" model="797" text="Limit display rate to 30 FPS *"/>
+          <checkbox id="2600" action="2601" model="2602" text="iPhone反复重连时启用500mA"/>
+          <checkbox id="2700" action="2701" model="2702" text="启用MINI屏幕"/>
+          <checkbox id="831" action="721" model="796" text="软件解码画面 *"/>
+          <checkbox id="832" action="722" model="797" text="限制画面为30帧 *"/>
           <!-- unticked (the default): CarPlay calls through the car's own ring / call connections without Bluetooth (after a reboot) -->
-          <checkbox id="839" action="737" model="780" text="Keep phone connected via Bluetooth *"/>
+          <checkbox id="839" action="737" model="780" text="蓝牙保持手机连接 *"/>
         </components>
       </hmiState>
       <!-- the selection pages (2026-12-06): radiobuttons, iDrive's one-of-many look (a checkmark, no box; the checkbox
            class underneath: the plugin keeps exactly one ticked); a pick goes back to Advanced -->
-      <hmiState id="46" parentId="40" textModel="913" text="Open when connected">
+      <hmiState id="46" parentId="40" textModel="913" text="连接时打开">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1001" model="1002" text="Open when connected"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="914" action="917" model="920" text="Never"/>
-          <radiobutton id="915" action="918" model="921" text="At startup"/>
-          <radiobutton id="916" action="919" model="922" text="Always"/>
+          <label id="1001" model="1002" text="连接时打开"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <radiobutton id="914" action="917" model="920" text="从不"/>
+          <radiobutton id="915" action="918" model="921" text="启动时"/>
+          <radiobutton id="916" action="919" model="922" text="总是"/>
         </components>
       </hmiState>
-      <hmiState id="48" parentId="59" textModel="964" text="Driver side">
+      <hmiState id="48" parentId="59" textModel="964" text="驾驶位">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1005" model="1006" text="Driver side"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="965" action="968" model="971" text="Automatic"/>
-          <radiobutton id="966" action="969" model="972" text="Left"/>
-          <radiobutton id="967" action="970" model="973" text="Right"/>
+          <label id="1005" model="1006" text="驾驶位"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <radiobutton id="965" action="968" model="971" text="自动"/>
+          <radiobutton id="966" action="969" model="972" text="左"/>
+          <radiobutton id="967" action="970" model="973" text="右"/>
         </components>
       </hmiState>
-      <hmiState id="49" parentId="67" textModel="977" text="Color scheme">
+      <hmiState id="49" parentId="67" textModel="977" text="配色方案">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1007" model="1008" text="Color scheme"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="2030" action="2034" model="2038" text="Automatic (Low Beam)"/>
-          <radiobutton id="2031" action="2035" model="2039" text="Automatic (Parking Light) *"/>
-          <radiobutton id="2032" action="2036" model="2040" text="Day"/>
-          <radiobutton id="2033" action="2037" model="2041" text="Night"/>
+          <label id="1007" model="1008" text="配色方案"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <radiobutton id="2030" action="2034" model="2038" text="自动（近光灯）"/>
+          <radiobutton id="2031" action="2035" model="2039" text="自动（示宽灯）*"/>
+          <radiobutton id="2032" action="2036" model="2040" text="白天"/>
+          <radiobutton id="2033" action="2037" model="2041" text="夜晚"/>
         </components>
       </hmiState>
       <!-- the trip box's side (2026-12-06): radiobuttons as the other selection pages -->
-      <hmiState id="51" parentId="67" textModel="1022" text="Overlay position">
+      <hmiState id="51" parentId="67" textModel="1022" text="浮层位置">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1014" model="1015" text="Trip / Vehicle overlay position"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="1016" action="1018" model="1020" text="Right"/>
-          <radiobutton id="1017" action="1019" model="1021" text="Left"/>
+          <label id="1014" model="1015" text="行程/车辆浮层位置"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <radiobutton id="1016" action="1018" model="1020" text="右"/>
+          <radiobutton id="1017" action="1019" model="1021" text="左"/>
         </components>
       </hmiState>
       <!-- the volume display (2026-12-19): radiobuttons as the other selection pages -->
-      <hmiState id="64" parentId="67" textModel="3503" text="Volume display">
+      <hmiState id="64" parentId="67" textModel="3503" text="音量显示">
         <components>
-          <label id="3511" model="3504" text="Show volume changes in CarPlay / Android Auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="3512" action="3505" model="3508" text="BMW"/>
-          <radiobutton id="3513" action="3506" model="3509" text="Compact"/>
-          <radiobutton id="3514" action="3507" model="3510" text="Off"/>
+          <label id="3511" model="3504" text="在CarPlay/AA中显示音量变化"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <radiobutton id="3512" action="3505" model="3508" text="宝马样式"/>
+          <radiobutton id="3513" action="3506" model="3509" text="紧凑"/>
+          <radiobutton id="3514" action="3507" model="3510" text="关"/>
         </components>
       </hmiState>
       <!-- where the phone map's speed limit sign shows (2026-12-15): radiobuttons as the other selection pages -->
-      <hmiState id="60" parentId="58" textModel="2015" text="Speed limit">
+      <hmiState id="60" parentId="58" textModel="2015" text="限速">
         <components>
-          <label id="2016" model="2017" text="Phone map speed limit (may differ from car)"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="2018" action="2022" model="2026" text="Off"/>
-          <radiobutton id="2019" action="2023" model="2027" text="Cluster and HUD"/>
-          <radiobutton id="2020" action="2024" model="2028" text="Cluster only"/>
-          <radiobutton id="2021" action="2025" model="2029" text="HUD only"/>
+          <label id="2016" model="2017" text="手机地图限速（可能与车不同）"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <radiobutton id="2018" action="2022" model="2026" text="关"/>
+          <radiobutton id="2019" action="2023" model="2027" text="仪表和HUD"/>
+          <radiobutton id="2020" action="2024" model="2028" text="仅仪表"/>
+          <radiobutton id="2021" action="2025" model="2029" text="仅HUD"/>
         </components>
       </hmiState>
       <!-- HUD top line (Street name / ETA + distance / ETA + time / Off): radiobuttons, live -->
-      <hmiState id="63" parentId="58" textModel="3406" text="HUD top line">
+      <hmiState id="63" parentId="58" textModel="3406" text="HUD顶行">
         <components>
-          <label id="3407" model="3408" text="HUD top line"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="3409" action="3413" model="3417" text="Street name"/>
-          <radiobutton id="3410" action="3414" model="3418" text="ETA + distance"/>
-          <radiobutton id="3411" action="3415" model="3419" text="ETA + time"/>
-          <radiobutton id="3412" action="3416" model="3420" text="Off"/>
+          <label id="3407" model="3408" text="HUD顶行"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <radiobutton id="3409" action="3413" model="3417" text="路名"/>
+          <radiobutton id="3410" action="3414" model="3418" text="ETA+距离"/>
+          <radiobutton id="3411" action="3415" model="3419" text="ETA+时间"/>
+          <radiobutton id="3412" action="3416" model="3420" text="关"/>
         </components>
       </hmiState>
       <!-- the audio source (2026-12-13): radiobuttons as the other selection pages -->
-      <hmiState id="57" parentId="59" textModel="1121" text="Audio source">
+      <hmiState id="57" parentId="59" textModel="1121" text="音源">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1123" model="1122" text="Play CarPlay / Android Auto sound as source"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <radiobutton id="1124" action="1126" model="1128" text="F3 (Online Entertainment)"/>
-          <radiobutton id="1125" action="1127" model="1129" text="F6 (as in 2026.12.04)"/>
+          <label id="1123" model="1122" text="CarPlay/AA声音输出音源（切换后重启生效）"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <radiobutton id="1124" action="1126" model="1128" text="F3（哈曼卡顿八声道·双入口）"/>
+          <radiobutton id="1125" action="1127" model="1129" text="F6（高保真双声道·仅互联驾驶）"/>
         </components>
       </hmiState>
       <!-- the forwarded buttons (2026-12-06; renamed and described 2026-12-08): checkboxes, each its own -->
-      <hmiState id="50" parentId="68" textModel="994" text="Forward buttons">
+      <hmiState id="50" parentId="68" textModel="994" text="转发按键">
         <components>
           <!-- the question of Advanced's row again, grey (user 2026-12-06) -->
-          <label id="1009" model="1010" text="When connected, forward these buttons"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1023" model="1024" text="to CarPlay / Android Auto:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <checkbox id="995" action="996" model="997" text="MEDIA opens current music app"/>
-          <checkbox id="840" action="738" model="781" text="TEL opens Phone app (no phone in iDrive)"/>
-          <checkbox id="846" action="740" model="783" text="NAV opens current navigation app"/>
+          <label id="1009" model="1010" text="连接后转发这些按键"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1023" model="1024" text="到CarPlay/AA："><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <checkbox id="995" action="996" model="997" text="MEDIA键打开当前音乐app"/>
+          <checkbox id="840" action="738" model="781" text="TEL键打开电话app（iDrive无电话时）"/>
+          <checkbox id="846" action="740" model="783" text="NAV键打开当前导航app"/>
         </components>
       </hmiState>
-      <hmiState id="44" parentId="42" textModel="753" text="Reset">
+      <hmiState id="44" parentId="42" textModel="753" text="重置">
         <components>
           <!-- grey, as iDrive's own question texts: the label disabled (RHMI property 1 = enabled) and not selectable (2) -->
-          <label id="841" model="754" text="Reset all values?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <button id="842" action="731" model="755" text="Yes"/>
-          <button id="843" action="732" model="756" text="No"/>
+          <label id="841" model="754" text="重置所有设置？"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <button id="842" action="731" model="755" text="是"/>
+          <button id="843" action="732" model="756" text="否"/>
         </components>
       </hmiState>
       <!-- About (user 2026-12-07): the header in grey; each slot's version, the one in use marked (the plugin, at the
            page's focus); one button for the slot not in use, greyed out while that slot is empty -->
-      <hmiState id="52" parentId="40" textModel="1027" text="About">
+      <hmiState id="52" parentId="40" textModel="1027" text="关于">
         <components>
-          <label id="1028" model="1029" text="NBT AACP, CarPlay and Android Auto for BMW NBT"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1030" model="1031" text="&#169; 2026 Valentin Radu. All rights reserved."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1032" model="1033" text="https://github.com/valinet/nbt-android-auto"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1034" model="1035" text="This is free software, non-commercial use only."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1040" model="1041" text="Slot A (in use):"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <label id="1042" model="1043" text="Slot B:"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <button id="1044" action="1045" model="1046" text="Reboot and use slot B"/>
+          <label id="1028" model="1029" text="布拉格 NBT CarPlay / Android Auto 无线实验版"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1030" model="1031" text="抖音搜索 kk80782636 · 第一时间获取更新教程"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1032" model="1033" text="github.com/qq80782636/nbt-carplay-headunit-cn"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1034" model="1035" text="&amp;#169; 2026 Valentin Radu；中文整合：布拉格，仅限非商业用途。"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1040" model="1041" text="A槽（使用中）："><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="1042" model="1043" text="B槽："><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <button id="1044" action="1045" model="1046" text="重启并切换到B槽"/>
         </components>
       </hmiState>
       <!-- "Reboot head unit and use slot B?" (or A): as page 33 (Yes: page 34 starts the reboot; the plugin writes the
            slot file then), No back to About -->
-      <hmiState id="53" parentId="52" textModel="82" text="Reboot">
+      <hmiState id="53" parentId="52" textModel="82" text="重启">
         <components>
-          <label id="1050" model="1051" text="Reboot head unit and use slot B?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <button id="1052" action="1053" model="755" text="Yes"/>
-          <button id="1054" action="1055" model="756" text="No"/>
+          <label id="1050" model="1051" text="重启车机并切换到B槽？"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <button id="1052" action="1053" model="755" text="是"/>
+          <button id="1054" action="1055" model="756" text="否"/>
         </components>
       </hmiState>
       <!-- Logging (user 2026-12-07): the checkbox, then in grey whether logging runs this start, the sessions logged,
            the space they take of the 20 MB kept and the storage's size (plugin, at each focus and each tick; hidden
            while logging is off and was off at this start), then the note on the * -->
-      <hmiState id="56" parentId="42" textModel="1090" text="Logging">
+      <hmiState id="56" parentId="42" textModel="1090" text="日志">
         <components>
-          <checkbox id="1091" action="1092" model="1093" text="Enable persistent logging *"/>
-          <label id="1094" model="1098" text="Logging since the last start"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
-          <label id="1095" model="1099" text="Sessions logged: 0"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
-          <label id="1096" model="1100" text="Space used: 0.0 MB of 20 MB"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
-          <label id="1097" model="1101" text="Storage: 0 MB free of 0 MB"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
-          <label id="1102" model="1103" text="* Applies after a reboot"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <checkbox id="1091" action="1092" model="1093" text="启用持续日志 *"/>
+          <label id="1094" model="1098" text="上次启动以来的日志"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1095" model="1099" text="已记录会话：0"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1096" model="1100" text="已用空间：0.0 MB / 20 MB"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1097" model="1101" text="存储：0 MB可用 / 共0 MB"><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
+          <label id="1102" model="1103" text="* 重启后生效"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
         </components>
       </hmiState>
       <!-- Dead reckoning (user 2026-12-15): six grey lines (plugin, at the focus and while it changes; the empty ones
            hidden), then the reset, greyed out while there is nothing learned -->
-      <hmiState id="61" parentId="42" textModel="3102" text="Dead reckoning">
+      <hmiState id="61" parentId="42" textModel="3102" text="航位推算">
         <components>
           <label id="3110" model="3120" text=""><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
           <label id="3111" model="3121" text=""><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
@@ -717,29 +717,29 @@
           <label id="3113" model="3123" text=""><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
           <label id="3114" model="3124" text=""><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
           <label id="3115" model="3125" text=""><properties><property id="1" value="false"/><property id="2" value="false"/><property id="3" value="false"/></properties></label>
-          <button id="3130" action="3131" model="3132" text="Reset dead reckoning learning"/>
+          <button id="3130" action="3131" model="3132" text="重置航位推算学习数据"/>
         </components>
       </hmiState>
-      <hmiState id="62" parentId="61" textModel="3102" text="Dead reckoning">
+      <hmiState id="62" parentId="61" textModel="3102" text="航位推算">
         <components>
-          <label id="3133" model="3134" text="Reset dead reckoning learning?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <button id="3135" action="3136" model="755" text="Yes"/>
-          <button id="3137" action="3138" model="756" text="No"/>
+          <label id="3133" model="3134" text="重置航位推算学习数据？"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <button id="3135" action="3136" model="755" text="是"/>
+          <button id="3137" action="3138" model="756" text="否"/>
         </components>
       </hmiState>
-      <hmiState id="33" parentId="42" textModel="82" text="Reboot">
+      <hmiState id="33" parentId="42" textModel="82" text="重启">
         <components>
           <!-- grey, as page 44's question -->
-          <label id="87" model="83" text="Reboot head unit now?"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
-          <button id="88" action="81" model="755" text="Yes"/>
-          <button id="844" action="734" model="756" text="No"/>
+          <label id="87" model="83" text="立即重启车机？"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <button id="88" action="81" model="755" text="是"/>
+          <button id="844" action="734" model="756" text="否"/>
         </components>
       </hmiState>
       <!-- nothing selectable: reaching it starts the restart; model 85 shows the result, grey and not a selectable row
            (user 2026-12-07) -->
-      <hmiState id="34" parentId="33" textModel="82" text="Reboot">
+      <hmiState id="34" parentId="33" textModel="82" text="重启">
         <components>
-          <label id="89" model="85" text="Rebooting ..."><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
+          <label id="89" model="85" text="正在重启……"><properties><property id="1" value="false"/><property id="2" value="false"/></properties></label>
         </components>
       </hmiState>
     </hmiStates>

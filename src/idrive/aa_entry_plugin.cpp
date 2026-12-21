@@ -111,6 +111,8 @@ const char* const kHidden="/fs/ram3/nbt-aa-hidden";
 const char* const kHmiDown="/fs/ram3/nbt-aa-hmi-down";
 const char* const kState="/fs/ram3/nbt-aa-state";
 const char* const kLeave="/fs/ram3/nbt-aa-leave";
+bool bootPictureBlocked();
+bool unhidePicture();
 // BACK (car 2026-11-17): iDrive's BACK goes back in iDrive's history, also from the deepest hold level (log: "hold focus
 // 0, level 7" -> "page left", never level 6), so it left Android Auto while the phone went back as well. nbt_knob writes
 // this flag on the driver's BACK while the picture is on screen; when the page is left within 2 s of it, the Checker
@@ -1276,19 +1278,44 @@ public:
             shownStepping=0;
             return;
         }
-        // the words up to kStepWidth characters on the first line, the rest (cut at kStepWidth) on the second
-        size_t len=strlen(step),cut=len;
-        if(len>kStepWidth){
-            cut=kStepWidth;
-            while(cut>0&&step[cut]!=' ')--cut;
-            if(cut==0)cut=kStepWidth;
-        }
-        snprintf(line1,sizeof(line1),"%*s%.*s",(int)kHoldPad,"",(int)cut,step);
-        const char* rest=step+cut;
-        while(*rest==' ')++rest;
-        snprintf(line2,sizeof(line2),"%*s%.*s",*rest?(int)kHoldPad:0,"",(int)kStepWidth,rest);
-        app->updateModel(kStepModel1,line1);
-        app->updateModel(kStepModel2,line2);
+        // CN build: the display's runtime text is Latin-1 only (Chinese impossible), so the step strings
+        // are the text database's 300..; nbt_carplay writes them in English, the table maps them over.
+        // kStepModel1 is a textIdModel in the XML here (as the status line's 761); line 2 stays empty.
+        static const struct { const char* en; unsigned id; } kStepText[]={
+            {"CarPlay: AirPlay pairing",300},
+            {"CarPlay: checking the authentication chip",301},
+            {"CarPlay: connecting to the iPhone",302},
+            {"CarPlay: iAP2 link",303},
+            {"CarPlay: iPhone connected",304},
+            {"CarPlay: identification and authentication",305},
+            {"CarPlay: securing the connection",306},
+            {"CarPlay: setting up the screen",307},
+            {"CarPlay: starting",308},
+            {"CarPlay: switching the iPhone to CarPlay mode",309},
+            {"CarPlay: the iPhone is checking the car",310},
+            {"CarPlay: waiting for the iPhone on USB",311},
+            {"CarPlay: waiting for the iPhone to connect",312},
+            {"CarPlay: waiting for the picture",313},
+            {"Tap Trust on the iPhone",314},
+            {"Wireless: connecting to the bridge board",315},
+            {"Wireless: iPhone joining the Wi-Fi",316},
+            {"Wireless: iPhone on Bluetooth",317},
+            {"Wireless: waiting for the bridge board",318},
+            {"Wireless: waiting for the iPhone over Bluetooth",319},
+            {"Wireless: waiting for the Wi-Fi stick",322},
+            {"Wireless: starting the picture decoder",323},
+            {"Wireless: waiting for Android Auto",324},
+            {"Wireless: starting CarPlay",325},
+            {"CarPlay: waiting for the iPhone on USB network",327},
+        };
+        unsigned id=321;   // generic "connecting" fallback
+        for(unsigned i=0;i<sizeof(kStepText)/sizeof(kStepText[0]);++i)
+            if(!strcmp(step,kStepText[i].en)){id=kStepText[i].id;break;}
+        if(!strncmp(step,"Wireless: bridge board ready",28))id=320;
+        if(!strncmp(step,"Wireless: Wi-Fi",15))id=326;
+        bmw::TextID ts(id);app->updateModel(kStepModel1,ts);
+        app->updateModel(kStepModel2,"");
+        (void)line1;(void)line2;
         if(shownStepping!=1){app->setProperty(kStatusLabel,kPropVisible,*no);app->setProperty(kStepLabel,kPropVisible,*yes);}
         shownStepping=1;
         plog(step,0);
@@ -1591,6 +1618,9 @@ public:
     // its own screen), checked 1 s later (RedirectCheck: the action event if our page is still not back).
     static bool redirectJump(Entry* e) {
         struct stat st;
+        // CN fix (user 2026-12-11): MENU / long BACK write kLeave before iDrive acts on them, but a leftover
+        // kRedirect still won the race here and yanked the page back. A deliberate driver leave wins.
+        if(access(kLeave,F_OK)==0)return false;
         if(g_pdcActive||stat(kRedirect,&st)!=0)return false;
         const long age=(long)time(0)-(long)st.st_mtime;
         if(age<0||age>3){unlink(kRedirect);return false;}
@@ -1613,10 +1643,10 @@ public:
     }
 };
 // Decoder mode at boot (car 2026-11-20): shown before about 34-40 s of uptime, nbt_decoder's window stalls for good
-// (docs/DECODER.md, Boot). Only nbt_knob's "start at boot" waited; NAV at 33.5 s brought the picture up at 34.6 s and
-// iDrive's own screen stayed. Every show request now waits until decoder.showdelay (default 40) s of uptime: the request
-// file stays and is taken by the first poll after that.
-bool showTooEarly() {
+// (docs/DECODER.md, Boot). CN 2026-12-14 (user): the connecting page itself may open before that - the step display is
+// wanted from the first reconnect second on - but the picture stays hidden until decoder.showdelay (default 40) s of
+// uptime. The show request is no longer held back; only unhiding nbt_decoder's window is.
+bool bootPictureBlocked() {
     if(access("/fs/ram3/nbt-aa-native/decoder.mode",F_OK)!=0)return false;
     static long minUp=-1;
     if(minUp<0){
@@ -1629,8 +1659,13 @@ bool showTooEarly() {
     }
     if(now_s()>=minUp)return false;
     static bool told=false;
-    if(!told){told=true;plog("show request held until this many s of uptime (decoder mode)",(int)minUp);}
+    if(!told){told=true;plog("boot progress page: the picture stays hidden until this many s of uptime",(int)minUp);}
     return true;
+}
+// Unhide the phone picture only once the decoder's boot window is safe. true = the hidden flag was removed now.
+bool unhidePicture() {
+    if(bootPictureBlocked())return false;
+    return unlink(kHidden)==0;
 }
 // see CallScreen
 void csBack(Entry* e,long long now,const char* why) {
@@ -1736,6 +1771,53 @@ void TargetPoll::run() {
     readStatus(&running);
     e->holdLines(running);
     oeSyncRowLabel(g_phoneKind);
+    // CN 2026-12-14: the boot progress page may have the focus before the decoder's safe uptime; once that is
+    // reached, show the picture without requiring another focus change or show request.
+    if(running&&e->holdFocused()&&!g_pdcActive&&access(kHidden,F_OK)==0&&!bootPictureBlocked()&&unlink(kHidden)==0)
+        plog("decoder boot delay over: picture shown on the connecting page",0);
+    // CN fix 2026-12-15 (user: no auto-show at boot on every flashed car): the early progress-page show consumes
+    // the request file while iDrive's boot may still drop the focus grab - the request is gone and nothing ever
+    // retries. The moment the decoder's window opens, if the picture is still hidden and our page has no focus,
+    // re-arm the request once; the consumption below then runs the full grab+show with the HMI long since up.
+    {
+        static bool bootRearmed=false;
+        if(running&&!bootRearmed&&!g_pdcActive&&!bootPictureBlocked()&&access(kHidden,F_OK)==0&&
+           !e->holdFocused()&&access(kShowRequest,F_OK)!=0){
+            bootRearmed=true;
+            const int rfd=open(kShowRequest,O_WRONLY|O_CREAT|O_TRUNC,0644);
+            if(rfd>=0){if(write(rfd,"prog",4)<0){}close(rfd);}
+            plog("boot window open, page not focused: show request re-armed (the early grab was dropped)",0);
+        }
+    }
+    // CN 2026-12-16 (user): cold boot lands directly on the CarPlay entry page - with or without a phone.
+    // The "back" request shows the status page even while no session runs. Re-armed every 3 s: iDrive's boot
+    // may drop an early grab, and a consumed request is gone otherwise. Ends when a session starts (the normal
+    // flow takes over), when the driver touched iDrive, or at the end of the boot window.
+    {
+        static long long bootWaitArmMs=0;
+        static bool bootWaitOver=false;
+        if(!bootWaitOver){
+            struct timespec bup; clock_gettime(CLOCK_MONOTONIC,&bup);
+            if(running||access(kLeave,F_OK)==0||bup.tv_sec>90)bootWaitOver=true;
+            else if(bup.tv_sec>=12&&!g_pdcActive&&access(kShowRequest,F_OK)!=0&&now_ms()-bootWaitArmMs>=3000){
+                bootWaitArmMs=now_ms();
+                const int bfd=open(kShowRequest,O_WRONLY|O_CREAT|O_TRUNC,0644);
+                if(bfd>=0){if(write(bfd,"back",4)<0){}close(bfd);}
+                plog("boot waiting page: show request armed",(int)bup.tv_sec);
+            }
+        }
+    }
+    // CN 2026-12-16 (user): a session that ends drops back to the CarPlay entry page by itself - the same
+    // waiting page as at boot. Not when the driver left for iDrive meanwhile (his leave flag is up).
+    {
+        static bool wasRunning=false;
+        if(wasRunning&&!running&&!g_pdcActive&&access(kLeave,F_OK)!=0&&access(kShowRequest,F_OK)!=0){
+            const int dfd=open(kShowRequest,O_WRONLY|O_CREAT|O_TRUNC,0644);
+            if(dfd>=0){if(write(dfd,"back",4)<0){}close(dfd);}
+            plog("session ended: waiting page show request armed",0);
+        }
+        wasRunning=running;
+    }
     {
         const unsigned title=g_phoneKind==2?kTxtTitleCarPlay:g_phoneKind==1?kTxtTitleAndroid:kTxtTitleAny;
         if(title!=e->shownTitle){
@@ -1746,13 +1828,13 @@ void TargetPoll::run() {
         const long long now=now_ms();
         if(running&&pdcOverInFront(g_pdcActive,e->holdFocused(),now-g_pdcOnMs)){   // our page in front
             pdcTakenOff();
-            if(unlink(kHidden)==0)plog("parking assistant over: picture shown",0);
+            if(unhidePicture())plog("parking assistant over: picture shown",0);
         }
         if(g_pdcBack){
             g_pdcBack=false;
             // already back on the hold page (its focus came before the parking assistant's off; with the focus after it,
             // holdFocus shows the picture): the picture again
-            if(running&&e->holdFocused()){if(unlink(kHidden)==0)plog("parking assistant off: iDrive is back on our page by itself, picture shown",0);}
+            if(running&&e->holdFocused()){if(unhidePicture())plog("parking assistant off: iDrive is back on our page by itself, picture shown",0);}
             else if(running){
                 g_pdcReturnUntil=now+6000;
                 plog("parking assistant off: waiting for iDrive to bring our page back",0);
@@ -1870,7 +1952,7 @@ void TargetPoll::run() {
     }
     }
     char showWhy[8]={0};
-    if(access(kShowRequest,F_OK)==0&&!showTooEarly()){
+    if(access(kShowRequest,F_OK)==0){   // CN: the request is not held back; only the picture waits (bootPictureBlocked)
         const int sfd=open(kShowRequest,O_RDONLY);
         if(sfd>=0){if(read(sfd,showWhy,sizeof(showWhy)-1)<0)showWhy[0]=0;close(sfd);}
     }
@@ -1906,7 +1988,7 @@ void TargetPoll::run() {
             }
         }else sessionShowSinceMs=0;
     }
-    if(!holdForKey&&!waitPicture&&access(kShowRequest,F_OK)==0&&!showTooEarly()&&unlink(kShowRequest)==0){
+    if(!holdForKey&&!waitPicture&&access(kShowRequest,F_OK)==0&&unlink(kShowRequest)==0){   // CN: as above
         if(!strncmp(showWhy,"call",4))plog("call screen: the ring brings CarPlay to the front",0);
         // NAV (car 2026-11-18): iDrive opens its navigation ~1.3 s after the key, after the show request has already
         // brought Android Auto back, and so took the screen again; with Android Auto already on screen (NAV pressed in
@@ -1917,7 +1999,7 @@ void TargetPoll::run() {
         const bool backAsk=!strncmp(showWhy,"back",4);   // the driver's own way in
         if(!running&&!backAsk)plog("show request ignored: Android Auto not running",0);
         else if(e->holdFocused()){
-            if(!g_pdcActive&&unlink(kHidden)==0)plog("show request: page still focused, picture shown again",0);
+            if(!g_pdcActive&&unhidePicture())plog("show request: page still focused, picture shown again",0);
             else plog("show request: already on screen",0);
         }
         else{

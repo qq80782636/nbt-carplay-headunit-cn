@@ -537,7 +537,7 @@ static void carplay_start(struct link* l)
  * the session before) at once when heard (car 2026-12-18, f10test33: 2.1 s of each restart spent here) */
 int iap2_bt_start_now(long long now, long long held_at, long long heard_at, long long lease_at)
 {
-    return held_at && ((heard_at && (now - heard_at >= 2000 || (lease_at && lease_at < held_at))) || now - held_at >= 15000);
+    return held_at && ((heard_at && (now - heard_at >= 2000 || (lease_at && lease_at < held_at))) || now - held_at >= 8000);   /* CN speed: 8 s (was 15) */
 }
 
 int iap2_bt_start_retry(long long now, long long first_sent, long long last_sent, long long lease_ms, int sent_count,
@@ -549,8 +549,8 @@ int iap2_bt_start_retry(long long now, long long first_sent, long long last_sent
         return -1;
     if (sent_count < 4 && lease_ms > last_sent && now - lease_ms >= 3000)
         return 1;
-    if (sent_count < 4 && now - last_sent >= 10000)
-        return 1;
+    if (sent_count < 4 && now - last_sent >= 6000)
+        return 1;   /* CN speed: 6 s (was 10) */
     return 0;
 }
 

@@ -1525,7 +1525,7 @@ int main(int argc, char** argv)
                 report("draining", session);
                 end(&capture);
                 if (!stopping)
-                    sleep(2);
+                    sleep(1);   /* CN speed: a wireless retry comes back sooner */
                 continue;
             }
             snprintf(logname, sizeof(logname), "carplay-%u.log", session);
@@ -1572,6 +1572,7 @@ int main(int argc, char** argv)
             end(&carplay);
             unlink("/fs/ram3/nbt-aa-bt-off");
             unlink("/fs/ram3/nbt-cp-bt-wait");
+            unlink("/fs/ram3/nbt-cp-connecting");
             unlink("/fs/ram3/nbt-aa-phonecall");
             if (!stopping)
                 sleep(2);
@@ -1640,10 +1641,11 @@ int main(int argc, char** argv)
             end(&carplay);
             unlink("/fs/ram3/nbt-aa-bt-off");   /* nbt_knob: the NBT's Bluetooth audio for this iPhone back on */
             unlink("/fs/ram3/nbt-cp-bt-wait");
+            unlink("/fs/ram3/nbt-cp-connecting");
             unlink("/fs/ram3/nbt-aa-phonecall");
             if (type == PHONE_BRIDGE) {
                 if (!stopping)
-                    sleep(2);
+                    sleep(1);   /* CN speed: a wireless retry comes back sooner */
                 continue;
             }
             if (ms() - began >= 60000)

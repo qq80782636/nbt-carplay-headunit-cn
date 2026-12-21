@@ -150,6 +150,12 @@ def main():
     if icon.is_file():
         files = list(files) + [(icon, 'rt/carplay.oem-icon.png', RT + '/carplay.oem-icon.png', '644')]
         print('including', icon, "(CarPlay's car icon)")
+    # CN (user 2026-12-14): the forward-keys checkboxes on by default - the empty flag files in RT tick them
+    for flag in ('media-to-phone', 'tel-to-carplay', 'nav-to-phone'):
+        fp = REPO / 'installer' / 'flags' / flag
+        fp.parent.mkdir(exist_ok=True)
+        fp.write_bytes(b'')
+        files = list(files) + [(fp, 'rt/' + flag, RT + '/' + flag, '644')]
     # local wireless mode (docs/WIRELESS-LOCAL-WIFI.md): nbt_wifi, nbt_iapgate, the example settings and Realtek's
     # firmware with its licence text, from local/wifi/ (not committed; checked as scripts/local_setup.py lists it),
     # shared by both slots like the settings

@@ -1586,6 +1586,7 @@ static uint8_t g_vol_px[VOL_W * VOL_H];
 static uint8_t g_vol_text[VOL_W * VOL_H];   /* the name's coverage */
 
 /* the name into g_vol_text: bold = each glyph twice, the second 1 px to the right */
+static void vol_text(const char* t, int x, int top) __attribute__((unused));
 static void vol_text(const char* t, int x, int top)
 {
     memset(g_vol_text, 0, sizeof(g_vol_text));
@@ -1608,6 +1609,35 @@ static void vol_text(const char* t, int x, int top)
         x += panel_glyphs[g].advance;
     }
 }
+
+/* CN 2026-12-08：音源名中文——字形108..113（msyh.ttc渲染，gen_cn_font.py追加进nbt_panel_font.h）：
+ * 108 娱 109 乐，110 电 111 话，112 音 113 量，按索引绘制，同vol_text加粗手法 */
+static void vol_text_cn(int type, int x, int top)
+{
+    int idx[2];
+    idx[0] = type == 1 ? 108 : type == 2 ? 110 : 112;
+    idx[1] = type == 1 ? 109 : type == 2 ? 111 : 113;
+    memset(g_vol_text, 0, sizeof(g_vol_text));
+    for (int i = 0; i < 2; ++i) {
+        const int g = idx[i];
+        const unsigned char* bits = panel_bits + panel_glyphs[g].offset;
+        const int gw = panel_glyphs[g].width;
+        for (int pass = 0; pass < 2; ++pass) {
+            const int gx = x + panel_glyphs[g].left + pass;
+            for (int row = 0; row < PANEL_FONT_HEIGHT; ++row)
+                for (int col = 0; col < gw; ++col) {
+                    const int px = gx + col, py = top + row;
+                    if (px < 0 || px >= VOL_W || py < 0 || py >= VOL_H)
+                        continue;
+                    uint8_t* d = &g_vol_text[py * VOL_W + px];
+                    if (bits[row * gw + col] > *d)
+                        *d = bits[row * gw + col];
+                }
+        }
+        x += panel_glyphs[g].advance;
+    }
+}
+
 
 /* Opt-in compact CarPlay-style top pill (decoder.volpill): 376 x 48, full-radius pill centred across the non-dock
  * area at y = 14, sliding down with cubic ease-out + fade-in and sliding back up on dismiss. Reuses the same static
@@ -1888,7 +1918,7 @@ static void vol_base(int muted, int type)
         return;
     }
     const int by = VOL_BAR_Y, iy = VOL_BAR_Y + (VOL_BAR_H - VOL_ICON_H) / 2;
-    vol_text(type == 1 ? "Entertainment" : type == 2 ? "Telephone call" : "Volume", VOL_BAR_X, VOL_TEXT_TOP);
+    vol_text_cn(type, VOL_BAR_X, VOL_TEXT_TOP);   /* CN：中文音源名 */
     for (int row = 0; row < VOL_H; ++row)
         for (int col = 0; col < VOL_W; ++col) {
             const int cover = vol_cover(col, row, 0), inner = vol_cover(col, row, 1);
@@ -3709,8 +3739,10 @@ static int camera_coming(long long now)
         /* the plugin empties the file before writing: no number keeps the last value */
         const int g = car_value(GEAR_FILE), p = car_value(PDC_FILE);
         if (g >= 0) {
-            if (g == GEAR_REVERSE && gear != GEAR_REVERSE)
-                reverse_until = now + 1000;
+            /* CN：倒挡全程延长+退出后3秒尾巴——摄像头在倒车全过程都在，关闭有延迟；
+             * 否则摄像头关闭瞬间我们的帧还在流，服务端断言重启（实车验证20+次含21秒长倒零重启） */
+            if (g == GEAR_REVERSE)
+                reverse_until = now + 3000;
             gear = g;
         }
         if (p >= 0)

@@ -528,9 +528,11 @@ static int wireless_local(struct iap2_carplay* cp)
     if (g_stop)
         return 1;
     g_relay_up = 1;   /* watch(): the wireless session end */
-    if (airplay_sessions())
+    if (airplay_sessions()) {
+        flag_set(CP_CONNECT_FLAG, 0);   /* CN: a connection action exists, the steps page may show */
         say("wireless: the iPhone came over Wi-Fi (no Bluetooth link): iAP2 runs in the AirPlay tunnel");
-    else {
+    } else {
+        flag_set(CP_CONNECT_FLAG, 0);
         cp_step(STEP_PHONE_BT, "Wireless: iPhone on Bluetooth");
         r = iap2_run(&io, cp, IAP2_BLUETOOTH);
         if (r && !airplay_sessions())
@@ -783,6 +785,8 @@ int main(int argc, char** argv)
                                          : "CarPlay: waiting for the iPhone on USB");
         if (usb_open(&g_usb, 60))
             return 1;
+        if (!g_opt.wireless)
+            flag_set(CP_CONNECT_FLAG, 0);   /* CN: the cable is plugged, the steps page may show */
         if (g_opt.pcap)
             ncm_pcap(g_opt.pcap);
         if (net_init() || ncm_start(g_usb.mac, ncm_send, 0) || pthread_create(&t, 0, ncm_rx, 0))
@@ -833,6 +837,7 @@ int main(int argc, char** argv)
     }
 over:
     g_stop = 1;
+    flag_clear(CP_CONNECT_FLAG);
     carkit_close();
     tel_stop();
     audio_stop();

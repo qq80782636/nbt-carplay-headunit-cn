@@ -112,5 +112,19 @@ for command in ["rm -rf '%s/old'" % S, "rm -f '%s/unproven'" % m.SLOT_LINK, "rm 
                 'uname -a; pidin 2>&1 | grep -e native_service', "cat '%s/logs/a$(b)`c`'" % m.RT_DIR]:
     check(m.refused(command) is None, 'allowed %s' % command)
 
+# io-usb patch: even its exact system commands stay refused through the normal path; only the explicit patch action
+# may mark them as allowed, and no lookalike command gets that exception.
+for command in m.IO_USB_SYSTEM_COMMANDS:
+    check(m.refused(command) is not None, 'io-usb patch command not allowed by default: %s' % command)
+unit = StandIn()
+for command in m.IO_USB_SYSTEM_COMMANDS:
+    unit.run(command, allow_system_patch=True)
+check(unit.sent == list(m.IO_USB_SYSTEM_COMMANDS), 'io-usb patch: exact commands allowed only with explicit flag')
+try:
+    unit.run(m.IO_USB_MOUNT_RW + ' ', allow_system_patch=True)
+    check(False, 'io-usb patch: a trailing-space lookalike was allowed')
+except m.InstallError:
+    check(True, 'io-usb patch: a trailing-space lookalike is refused')
+
 print('FAILED: %d' % len(FAILED) if FAILED else 'all passed')
 sys.exit(1 if FAILED else 0)

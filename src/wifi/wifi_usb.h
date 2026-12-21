@@ -13,6 +13,7 @@ struct wusb_id {
     unsigned vendor, product;
     const char* name;
     int rtw88;   /* driven by Linux's rtw88 (rtw88/), else by FreeBSD's rtwn (rtwn/) */
+    unsigned iface;   /* the Wi-Fi interface; composite sticks can put Bluetooth on interface 0 (CN: 0bda:0823) */
 };
 extern const struct wusb_id WUSB_IDS[];   /* the sticks nbt_wifi drives (nbt_wifi.c) */
 
@@ -21,7 +22,7 @@ void wusb_stop(void);
 /* a known stick is plugged in (at least one of its interfaces was reported): its table entry, else 0 */
 const struct wusb_id* wusb_present(void);
 /* attach to it, its pipes: 0 = none (logged) */
-struct wusb* wusb_open(void);
+struct wusb* wusb_open(const struct wusb_id* id);
 int wusb_gone(const struct wusb* u);   /* unplugged (or a transfer found it gone) */
 int wusb_wedged(const struct wusb* u); /* a bulk-out abort did not end: pipe stuck, must reset */
 unsigned wusb_nout(const struct wusb* u);   /* bulk-out pipes */

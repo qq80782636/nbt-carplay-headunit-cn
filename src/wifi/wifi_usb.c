@@ -150,8 +150,11 @@ const struct wusb_id* wusb_present(void)
     unsigned i;
     pthread_mutex_lock(&g_m);
     for (i = 0; i < 16 && !id; ++i)
-        if (g_have[i])
-            id = known(g_inst[i].ident.vendor, g_inst[i].ident.device);
+        if (g_have[i]) {
+            const struct wusb_id* k = known(g_inst[i].ident.vendor, g_inst[i].ident.device);
+            if (k && g_inst[i].iface == k->iface)
+                id = k;
+        }
     pthread_mutex_unlock(&g_m);
     return id;
 }
@@ -182,7 +185,7 @@ static int pipe_setup(struct wusb* u, usbd_descriptors_t* ep, struct pipe* p, un
     return p->urb && p->buf ? 0 : -1;
 }
 
-struct wusb* wusb_open(void)
+struct wusb* wusb_open(const struct wusb_id* wid)
 {
     struct wusb* u;
     struct usbd_desc_node *node, *ifc_node, *ep_node;
@@ -203,7 +206,7 @@ struct wusb* wusb_open(void)
             have = g_have[i];
             inst = g_inst[i];
             pthread_mutex_unlock(&g_m);
-            if (!have || inst.iface != 0)
+            if (!have || inst.iface != wid->iface)
                 continue;
             rc = usbd_attach(g_conn, &inst, 0, &u->dev);
             if (rc == EOK)
@@ -229,8 +232,9 @@ struct wusb* wusb_open(void)
         wusb_close(u);
         return 0;
     }
-    if (!usbd_interface_descriptor(u->dev, (unsigned char)u->inst.config, 0, 0, &ifc_node)) {
-        say("usb: the stick has no interface 0");
+    if (!usbd_interface_descriptor(u->dev, (unsigned char)u->inst.config, (unsigned char)u->inst.iface,
+                                   (unsigned char)u->inst.alternate, &ifc_node)) {
+        say("usb: the stick has no interface %u", wid->iface);
         wusb_close(u);
         return 0;
     }

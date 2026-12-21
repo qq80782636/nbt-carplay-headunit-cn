@@ -64,13 +64,13 @@ const struct wusb_id* wusb_present(void)
     return find(0);
 }
 
-struct wusb* wusb_open(void)
+struct wusb* wusb_open(const struct wusb_id* wid)
 {
     static struct wusb u;
     libusb_device* d = 0;
     struct libusb_config_descriptor* c;
     const struct libusb_interface_descriptor* ifc;
-    int i;
+    int i, iface = wid ? (int)wid->iface : 0, ai;
     memset(&u, 0, sizeof(u));
     if (!find(&d))
         return 0;
@@ -81,12 +81,21 @@ struct wusb* wusb_open(void)
         return 0;
     }
     libusb_set_auto_detach_kernel_driver(u.h, 1);   /* rtw88_8822bu / rtw88_8821au, if Linux took it */
-    if ((i = libusb_claim_interface(u.h, 0)) != 0 || libusb_get_active_config_descriptor(libusb_get_device(u.h), &c)) {
-        say("usb: interface 0: %s", libusb_strerror(i));
+    if ((i = libusb_claim_interface(u.h, iface)) != 0 || libusb_get_active_config_descriptor(libusb_get_device(u.h), &c)) {
+        say("usb: interface %u: %s", iface, libusb_strerror(i));
         libusb_close(u.h);
         return 0;
     }
-    ifc = &c->interface[0].altsetting[0];
+    ifc = 0;
+    for (ai = 0; ai < c->bNumInterfaces && !ifc; ++ai)
+        if (c->interface[ai].altsetting[0].bInterfaceNumber == iface)
+            ifc = &c->interface[ai].altsetting[0];
+    if (!ifc) {
+        say("usb: the stick has no interface %u", iface);
+        libusb_free_config_descriptor(c);
+        libusb_close(u.h);
+        return 0;
+    }
     for (i = 0; i < ifc->bNumEndpoints; ++i) {   /* in descriptor order, as wifi_usb.c takes them */
         const struct libusb_endpoint_descriptor* e = &ifc->endpoint[i];
         if ((e->bmAttributes & 3) != LIBUSB_TRANSFER_TYPE_BULK)

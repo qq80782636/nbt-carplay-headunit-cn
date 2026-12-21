@@ -19,8 +19,9 @@ void wifi_conf_defaults(struct wifi_conf* c)
 
 void wifi_ssid_auto(struct wifi_conf* c, const char* vin7)
 {
+    (void)vin7;   /* CN 2026-12-21 (user): the hotspot name is fixed, not derived from the VIN */
     if (!c->ssid[0])
-        car_name(vin7, c->ssid, sizeof(c->ssid));
+        snprintf(c->ssid, sizeof(c->ssid), "BMW_CarPlay");
 }
 
 int wifi_passphrase_ok(const char* p)

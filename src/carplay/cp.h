@@ -161,7 +161,8 @@ enum { IAP2_WIRED, IAP2_BLUETOOTH, IAP2_TUNNEL };
 int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode);   /* until the link ends;
                                                     0 = authenticated (not held for another phone) */
 /* local wireless, nbt_knob's files: */
-#define BT_WAIT_FLAG "/fs/ram3/nbt-cp-bt-wait"   /* there: it asks the car to connect the driver's phone */
+#define BT_WAIT_FLAG "/fs/ram3/nbt-cp-bt-wait"
+#define CP_CONNECT_FLAG "/fs/ram3/nbt-cp-connecting"   /* CN: a connection action exists, the steps page may show */   /* there: it asks the car to connect the driver's phone */
 #define BT_USER "/var/opt/hmi/data/rw/NbtAndroidAutoRT/bt-user"   /* the driver's CarPlay phone ("aa:bb:cc:dd:ee:ff 03") */
 #define BT_LIST "/fs/ram3/nbt-bt-list"           /* the car's device list (54/00 C10) as its Bluetooth unit sent it */
 /* the iPhone on the car's Bluetooth by one parameter of its 4e0e (pure, tested on host): 2 = another of the car's phones
