@@ -854,6 +854,13 @@ static void list_file(struct phone_list* pl, int fav, const char* path)
     }
     if (at >= sizeof(b))
         b[sizeof(b) - 1] = 0;
+    /* CN (user 2026-12-14): never replace a filled list with an empty one - a later list header without
+       entries blanked the recents mid-session (car 2026-12-14: filled at the connect, empty minutes later) */
+    if (!at) {
+        struct stat st;
+        if (stat(path, &st) == 0 && st.st_size > 0)
+            return;
+    }
     cluster_write(path, b);
 }
 
@@ -1682,8 +1689,8 @@ int iap2_run(const struct iap2_io* io, const struct iap2_carplay* cp, int mode)
         flag_clear("/fs/ram3/nbt-cp-nowplaying");
         flag_clear("/fs/ram3/nbt-cp-signal");
         flag_clear("/fs/ram3/nbt-cp-call");
-        flag_clear("/fs/ram3/nbt-cp-recents");
-        flag_clear("/fs/ram3/nbt-cp-favourites");
+        /* CN (user 2026-12-14): the recents / favourites files survive a link drop - a momentary wireless
+           dip blanked them mid-session and the cluster list showed "No recent calls" (car 2026-12-14) */
         memset(&g_rec, 0, sizeof(g_rec));
         memset(&g_fav, 0, sizeof(g_fav));
         g_np.written[0] = 0;

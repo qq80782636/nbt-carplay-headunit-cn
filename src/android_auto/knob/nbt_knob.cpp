@@ -2346,6 +2346,9 @@ void callState(int call, bool other) {
 }
 
 
+extern const char* const kFavOff;         // defined below (gate-on: "Connect automatically")
+extern const char* const kOpenOnConnect;  // defined below (open-on-connect setting)
+
 // --- the car's telephone: is a phone connected to it? (2026-12-01) ---
 // User 2026-12-01: "no 093 / 090 yet" was no test for "only over CarPlay": a call made from CarPlay by an iPhone that is
 // also the car's Bluetooth telephone has none for its first seconds either, and got the CarPlay-only handling. The car's
@@ -2390,6 +2393,27 @@ void onTelephone(const nbt::most::View& m, void*) {
     if (prevConn == -1 || val != prevLive)
         printf("[Tel] 50/%02X PhoneConnectionStatus: %s %02x\n", m.inst, m.op == 0xC ? "status" : "error",
                m.len >= 1 ? m.data[0] : 0);
+    // CN 2026-12-22 (user): a phone connecting to the car's Bluetooth is the wireless connection action itself -
+    // the steps page comes up at once, not only once the iAP2 session is heard (many seconds later). Once per
+    // connect transition, not while one was just fired, and not with "Connect automatically" unticked or
+    // open-on-connect "never".
+    if (val > 0 && prevLive <= 0) {
+        static long long lastBtShowMs = 0;
+        const long long now = nowMs();
+        char om[16] = {0};
+        if (FILE* of = fopen(kOpenOnConnect, "r")) {
+            if (!fgets(om, sizeof(om), of)) om[0] = 0;
+            fclose(of);
+        }
+        if (now - lastBtShowMs >= 20000 && strncmp(om, "never", 5) && access(kFavOff, F_OK) != 0) {
+            lastBtShowMs = now;
+            /* "back", not "prog": the HMI plugin ignores a "prog" while no session runs yet (the iAP2 link is
+             * still seconds away at this point); "back" shows the waiting page either way, and its step lines
+             * appear as nbt_carplay writes them */
+            if (FILE* sf = fopen("/fs/ram3/nbt-aa-show", "w")) { fputs("back", sf); fclose(sf); }
+            printf("[Tel] a phone connected to the car's Bluetooth: steps page to the front\n");
+        }
+    }
 }
 // kTelToCp is a setting: looked at once a second. Unticked, telStatusIfNeeded looked at it on every pass of a session
 // (the 10 s poll only moves on when it is ticked): ~20 lookups a second on the disk the settings are on (emulator
@@ -3359,8 +3383,10 @@ void favouritesIfNeeded(nbt::most::Client& most) {
     if (!sessionPictureReady()) {
         // CN 2026-12-21 (user): the wireless idle wait must not pull the CarPlay page up at boot. Only a real
         // connection action (wired USB, or wireless Bluetooth/iAP) opens the progress page; Android Auto is unchanged.
-        if (carPlaySession() && flagHas(kCpConnecting) && access(kFavOff, F_OK) != 0 &&
-            reconnectShowWanted(firstSessionOfBootPeek(session), openMode())) {
+        // CN 2026-12-22 (user): every connection action shows the steps, also a reconnect - the session-end leave
+        // writes nbt-aa-hidden, so the reconnectShowWanted gate suppressed the steps on every reconnect. "never"
+        // (open-on-connect) still means never.
+        if (carPlaySession() && flagHas(kCpConnecting) && access(kFavOff, F_OK) != 0 && openMode() != 0) {
             char d[16] = {0};
             if (FILE* pf = fopen(kProgressDone, "r")) {
                 if (!fgets(d, sizeof(d), pf)) d[0] = 0;
@@ -3523,7 +3549,7 @@ void sessionEndLeaveIfNeeded() {
         downSince = now;
         return;
     }
-    if (now - downSince < 700)
+    if (now - downSince < 300)   // CN 2026-12-22 (user): 700 -> 300, the black screen sat for seconds after a disconnect
         return;
     wasRunning = false;
     downSince = 0;

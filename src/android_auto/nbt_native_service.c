@@ -363,6 +363,8 @@ static void keep_reported(unsigned session)
 #define WIFI_STICK_T3U_NANO 0x012e
 #define USB_VENDOR_MERCUSYS 0x2c4e
 #define WIFI_STICK_PRODUCT3 0x010a /* Mercusys MA30N (RTL8812BU) */
+#define USB_VENDOR_REALTEK 0x0bda
+#define WIFI_STICK_COMPOSITE 0x0823 /* CN: RTL8821AU Wi-Fi + Bluetooth composite stick */
 #define WIFI_AA_FLAG "/var/opt/hmi/data/rw/NbtAndroidAutoRT/wifi-aa"
 static int g_stick_present; /* find_phone saw the stick */
 /* "Wireless CarPlay / Android Auto" unticked: no stick, no own module, at once (the bridge board is not meant) */
@@ -472,7 +474,8 @@ static int find_phone(int* bus, int* device)
         unsigned c = cls[i];
         if ((u->v == USB_VENDOR_TPLINK && (u->p == WIFI_STICK_PRODUCT || u->p == WIFI_STICK_PRODUCT2 ||
                                          u->p == WIFI_STICK_T3U_NANO)) ||
-            (u->v == USB_VENDOR_MERCUSYS && u->p == WIFI_STICK_PRODUCT3)) {
+            (u->v == USB_VENDOR_MERCUSYS && u->p == WIFI_STICK_PRODUCT3) ||
+            (u->v == USB_VENDOR_REALTEK && u->p == WIFI_STICK_COMPOSITE)) {   /* CN: the 20-yuan composite stick */
             g_stick_present = 1;
             continue;
         }
